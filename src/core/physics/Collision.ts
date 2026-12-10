@@ -5,6 +5,7 @@ export interface WallCollider {
   id: string
   bounds: Rect
   destructible?: boolean
+  tag?: string
 }
 
 export function resolveCircleRectCollision(circlePos: Vector2D, radius: number, rect: Rect): Vector2D {

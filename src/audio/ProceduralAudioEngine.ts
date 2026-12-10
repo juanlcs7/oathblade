@@ -252,7 +252,25 @@ export class ProceduralAudioEngine {
         this.playFilteredNoise(0.18, 1200, 0.14)
         this.playTone({ type: 'sine', startFreq: 130, endFreq: 42, duration: 0.2, gain: 0.15 })
         break
+      case 'meteor_impact':
+        this.playFilteredNoise(0.22, 680, 0.16)
+        this.playTone({ type: 'sine', startFreq: 140, endFreq: 38, duration: 0.24, gain: 0.18 })
+        break
+      case 'phoenix_wave':
+        this.playArpeggio([329.63, 440, 554.37, 659.25], 0.045, 0.22, 0.11)
+        this.playResonantSweep(220, 440, 0.36, 0.09)
+        break
       case 'elemental_reaction':
+        if (event.reaction === 'scalding_steam') {
+          this.playFilteredNoise(0.24, 2100, 0.14)
+          this.playResonantSweep(240, 140, 0.26, 0.09)
+        } else if (event.reaction === 'crystalline_prison') {
+          this.playTone({ type: 'sine', startFreq: 1046.5, duration: 0.28, gain: 0.11 })
+          this.playTone({ type: 'triangle', startFreq: 1567.98, duration: 0.24, gain: 0.09, delay: 0.04 })
+        } else {
+          this.playResonantSweep(180, 95, 0.32, 0.12)
+        }
+        break
       case 'ultimate_beam':
       case 'boss_enrage':
       case 'clash_burst':

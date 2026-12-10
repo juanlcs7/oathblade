@@ -3,6 +3,7 @@ import type { ProjectileEntity } from '../../core/combat/Projectile'
 import type { WizardState } from '../../core/entities/Wizard'
 import type { InteractiveProp, RoomId, RoomPortal } from '../../core/world/RoomTypes'
 import type { Size } from '../../shared/types'
+import type { RoomArchitecturalDecor } from '../castle/CastleLifeSystem'
 
 export interface LightSourceDescriptor {
   x: number
@@ -23,6 +24,7 @@ export interface CollectLightSourcesParams {
   timeSec: number
   secretChestOpened?: boolean
   secretWallUnlocked?: boolean
+  decor?: RoomArchitecturalDecor
 }
 
 function flickerFactor(timeSec: number, speed: number, seedOffset: number): number {
@@ -44,6 +46,7 @@ function hexWithAlpha(hex: string, alpha: number): string {
 }
 
 export function collectRoomLightSources({
+  roomId,
   wizard,
   props,
   exits,
@@ -52,6 +55,7 @@ export function collectRoomLightSources({
   timeSec,
   secretChestOpened = false,
   secretWallUnlocked = false,
+  decor,
 }: CollectLightSourcesParams): LightSourceDescriptor[] {
   const lights: LightSourceDescriptor[] = []
 
@@ -139,6 +143,161 @@ export function collectRoomLightSources({
         })
         break
       }
+      case 'garden_lantern': {
+        const flicker = flickerFactor(timeSec, 4.0, i * 1.1)
+        lights.push({
+          x: cx,
+          y: cy,
+          radius: 104 * flicker,
+          color: '#fbbf24',
+          intensity: 0.2,
+          flickerSpeed: 4.0,
+        })
+        break
+      }
+      case 'bioluminescent_planter': {
+        const flicker = flickerFactor(timeSec, 2.8, i * 0.7)
+        lights.push({
+          x: cx,
+          y: cy,
+          radius: 96 * flicker,
+          color: i % 2 === 0 ? '#34d399' : '#22d3ee',
+          intensity: 0.18,
+          flickerSpeed: 2.8,
+        })
+        break
+      }
+      case 'herbology_table': {
+        const flicker = flickerFactor(timeSec, 2.5, i)
+        lights.push({
+          x: cx,
+          y: cy,
+          radius: 90 * flicker,
+          color: '#34d399',
+          intensity: 0.15,
+          flickerSpeed: 2.5,
+        })
+        break
+      }
+      case 'house_hourglasses': {
+        const flicker = flickerFactor(timeSec, 3.2, i)
+        lights.push({
+          x: cx,
+          y: cy,
+          radius: 94 * flicker,
+          color: '#fbbf24',
+          intensity: 0.18,
+          flickerSpeed: 3.2,
+        })
+        break
+      }
+      case 'charms_podium': {
+        const flicker = flickerFactor(timeSec, 3.0, i)
+        lights.push({
+          x: cx,
+          y: cy,
+          radius: 92 * flicker,
+          color: '#38bdf8',
+          intensity: 0.17,
+          flickerSpeed: 3.0,
+        })
+        break
+      }
+      case 'potions_cauldron': {
+        const flicker = flickerFactor(timeSec, 4.4, i)
+        lights.push({
+          x: cx,
+          y: cy,
+          radius: 120 * flicker,
+          color: Math.sin(timeSec * 2.2) >= 0 ? '#10b981' : '#a855f7',
+          intensity: 0.22,
+          flickerSpeed: 4.4,
+        })
+        break
+      }
+      case 'house_personal_chest': {
+        const flicker = flickerFactor(timeSec, 2.8, i)
+        lights.push({
+          x: cx,
+          y: cy,
+          radius: 82 * flicker,
+          color: '#fbbf24',
+          intensity: 0.15,
+          flickerSpeed: 2.8,
+        })
+        break
+      }
+    }
+  }
+
+  // 2b. Velas flutuantes no Salão Principal e brilho dos caldeirões na Masmorra de Poções
+  if (roomId === 'great_hall') {
+    const candleSpots = [
+      { x: -412, y: -150 }, { x: -412, y: 120 },
+      { x: -172, y: -150 }, { x: -172, y: 120 },
+      { x: 172, y: -150 }, { x: 172, y: 120 },
+      { x: 412, y: -150 }, { x: 412, y: 120 },
+    ]
+    for (let i = 0; i < candleSpots.length; i++) {
+      const spot = candleSpots[i]
+      const flicker = flickerFactor(timeSec, 4.8, i * 0.9)
+      lights.push({
+        x: spot.x,
+        y: spot.y + Math.sin(timeSec * 2.0 + i) * 4,
+        radius: 86 * flicker,
+        color: '#fde047',
+        intensity: 0.16,
+        flickerSpeed: 4.8,
+      })
+    }
+  } else if (roomId === 'potions_dungeon') {
+    const benchSpots = [
+      { x: -280, y: -182, color: '#10b981' },
+      { x: 280, y: -182, color: '#a855f7' },
+      { x: -280, y: 138, color: '#a855f7' },
+      { x: 280, y: 138, color: '#10b981' },
+    ]
+    for (let i = 0; i < benchSpots.length; i++) {
+      const spot = benchSpots[i]
+      const flicker = flickerFactor(timeSec, 3.6, i * 1.1)
+      lights.push({
+        x: spot.x,
+        y: spot.y,
+        radius: 96 * flicker,
+        color: spot.color,
+        intensity: 0.16,
+        flickerSpeed: 3.6,
+      })
+    }
+  } else if (roomId === 'dormitory_viperion') {
+    // Brilho esmeralda vindo das janelas submersas do Lago Negro
+    for (let i = 0; i < 2; i++) {
+      const wx = i === 0 ? -230 : 230
+      const flicker = flickerFactor(timeSec, 2.2, i * 1.4)
+      lights.push({
+        x: wx,
+        y: -410,
+        radius: 148 * flicker,
+        color: '#10b981',
+        intensity: 0.2,
+        flickerSpeed: 2.2,
+      })
+    }
+  }
+
+  // 2c. Tochas de parede e velas extras da decoração arquitetônica
+  if (decor) {
+    for (let i = 0; i < decor.wallTorches.length; i++) {
+      const torch = decor.wallTorches[i]
+      const flicker = flickerFactor(timeSec, 5.2, torch.phase)
+      lights.push({
+        x: torch.x,
+        y: torch.y,
+        radius: 92 * flicker,
+        color: '#f59e0b',
+        intensity: 0.16,
+        flickerSpeed: 5.2,
+      })
     }
   }
 

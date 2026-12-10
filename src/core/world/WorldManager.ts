@@ -9,6 +9,20 @@ import type { ResourceWallet } from '../inventory/ResourceTypes'
 import { craftWorkshopRecipe } from '../inventory/CraftingFusionSystem'
 import { executeRefineTransfer } from '../wand/WandTransferSystem'
 import { clampWizardVitals, createWizard, recalculateWizardStats, updateWizardMovement, type WizardState } from '../entities/Wizard'
+import { ACADEMY_HOUSES, type WizardAppearance } from '../character/HouseSystem'
+import {
+  assignSpellToLoadoutSlot,
+  createDefaultGrimoireState,
+  type GrimoireState,
+  type SpellDeckId,
+  type SpellLoadoutTuple,
+} from '../spells/GrimoireSystem'
+import {
+  createInitialSpellMasteryMap,
+  upgradeSpellMastery,
+  type SpellMasteryMap,
+} from '../spells/SpellMasterySystem'
+import type { SpellId } from '../combat/Spells'
 import { computeEquippedWandEffects, createStarterWandLoadout } from '../wand/WandCalculator'
 import { computeWizardStats } from '../progression/StatsCalculator'
 import type { WandPartSlot, WandPartInstance } from '../wand/WandTypes'
@@ -23,6 +37,18 @@ import { isGuardBroken } from '../combat/StabilitySystem'
 import { wantsShield } from '../combat/ShieldSystem'
 import { updateWizardDash } from '../combat/DashSystem'
 import type { CombatVisualEvent, ProjectileEntity } from '../combat/Projectile'
+import type { PendingMeteorStrike, UltimateId } from '../combat/UltimateSystem'
+import { CombatTelemetryTracker } from '../combat/CombatTelemetry'
+import {
+  createInitialComboTrialState,
+  recordComboTrialEvent as applyComboTrialEvent,
+  startComboTrial,
+  updateComboTrialTimer,
+  type ComboTrialEvent,
+  type ComboTrialId,
+  type ComboTrialProgressState,
+} from '../combat/ComboTrialSystem'
+import type { ElementalReactionId } from '../combat/ElementalReactions'
 import type { PlayerInputFrame } from '../input/InputState'
 import { resolveWizardCollisions, type WallCollider } from '../physics/Collision'
 import { CASTLE_ROOMS } from './CastleRooms'
@@ -47,6 +73,11 @@ function distanceToRect({ x, y }: Vector2D, rect: Rect): number {
 
 export class WorldManager implements WorldCombatContext {
   readonly wizard: WizardState
+  readonly grimoire: GrimoireState = createDefaultGrimoireState()
+  readonly spellMastery: SpellMasteryMap = createInitialSpellMasteryMap()
+  readonly comboTrials: ComboTrialProgressState = createInitialComboTrialState()
+  readonly combatTelemetry = new CombatTelemetryTracker()
+  private elapsedWorldSec = 0
   readonly questLog = createInitialQuestLog()
   readonly rankedLadder = createRankedLadder()
   private rankedRewardPaid = false
@@ -65,9 +96,16 @@ export class WorldManager implements WorldCombatContext {
       createTrainingDummy(id, room.id, label, { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 })))
   readonly projectiles: ProjectileEntity[] = []
   readonly combatEvents: CombatVisualEvent[] = []
+  readonly pendingMeteorStrikes: PendingMeteorStrike[] = []
   beamClash: import('../combat/BeamClashSystem').BeamClashState | null = null
   nextProjectileId = 1
   portalCooldown = 0
+  herbologyHarvestCooldownRemaining = 0
+  houseHourglassesCooldownRemaining = 0
+  potionsCauldronCooldownRemaining = 0
+  studyFocusRemaining = 0
+  claimedHouseWelcomeChest = false
+  houseBlessingRemaining = 0
   lastTransitionEvent: { from: RoomId; to: RoomId; roomName: string } | null = null
   lockedTargetId: string | null = null
   secretWallUnlocked = false
@@ -88,6 +126,7 @@ export class WorldManager implements WorldCombatContext {
     const starter = createStarterWandLoadout()
     this.wandInventory = starter.inventory
     this.wizard = createWizard(this.room.spawnPoint.x, this.room.spawnPoint.y, starter.equipped)
+    this.grimoire.decks.deck_1 = [...this.wizard.equippedSpells]
     this.camera.position = { ...this.wizard.position }
     this.camera.target = this.wizard.position
     this.prepareRoom()
@@ -121,6 +160,7 @@ export class WorldManager implements WorldCombatContext {
       currentRoomId: this.currentRoomId,
       discoveredRooms: this.discoveredRooms,
       hasActiveEncounter: this.hasActiveEncounter,
+      playerHouseId: this.wizard.appearance.houseId,
     })
     if (!check.allowed) return false
     const from = this.room.id
@@ -165,7 +205,11 @@ export class WorldManager implements WorldCombatContext {
     this.lockedTargetId = null
     this.projectiles.length = 0
     this.combatEvents.length = 0
+    this.pendingMeteorStrikes.length = 0
+    this.combatTelemetry.reset()
+    this.cancelComboTrial()
     this.wizard.statuses = {}
+    this.wizard.phoenixAegisRemaining = 0
     this.wizard.dashTimer = 0
     this.wizard.shieldActive = false
     this.wizard.parryWindowRemaining = 0
@@ -204,6 +248,18 @@ export class WorldManager implements WorldCombatContext {
     this.camera.position = { ...this.wizard.position }
     this.camera.target = this.wizard.position
     this.cameraSnapVersion++
+  }
+
+  get appearance(): WizardAppearance {
+    return this.wizard.appearance
+  }
+
+  applyCharacterProfile(appearance: WizardAppearance): void {
+    const cleanName = appearance.studentName.trim() || 'Aprendiz'
+    this.wizard.appearance = {
+      ...appearance,
+      studentName: cleanName,
+    }
   }
 
   get combatTargets() {
@@ -440,6 +496,8 @@ export class WorldManager implements WorldCombatContext {
       return
     }
     if (!Number.isFinite(dt) || dt <= 0) return
+    this.elapsedWorldSec += dt
+    updateComboTrialTimer(this.comboTrials, dt)
     const pace = (wantsShield(wizard, inputFrame, dt) ? 0.7 : 1) * (wizard.statuses.chilled ? 0.6 : 1)
     if (wizard.dashTimer > 0) {
       wizard.position.x += wizard.velocity.x * dt
@@ -447,6 +505,11 @@ export class WorldManager implements WorldCombatContext {
     } else updateWizardMovement(wizard, { moveX: inputFrame.move.x * pace, moveY: inputFrame.move.y * pace, aimDirection: inputFrame.aimDirection }, dt)
     resolveWizardCollisions(wizard, this.colliders)
     this.portalCooldown = Math.max(0, this.portalCooldown - dt)
+    this.herbologyHarvestCooldownRemaining = Math.max(0, this.herbologyHarvestCooldownRemaining - dt)
+    this.houseHourglassesCooldownRemaining = Math.max(0, this.houseHourglassesCooldownRemaining - dt)
+    this.potionsCauldronCooldownRemaining = Math.max(0, this.potionsCauldronCooldownRemaining - dt)
+    this.studyFocusRemaining = Math.max(0, this.studyFocusRemaining - dt)
+    this.houseBlessingRemaining = Math.max(0, this.houseBlessingRemaining - dt)
     if (inputFrame.interactJustPressed && this.interactWithNearby()) {
       wizard.velocity = { x: 0, y: 0 }
     }
@@ -479,7 +542,8 @@ export class WorldManager implements WorldCombatContext {
   }
 
   awardCoins(baseAmount: number): number {
-    const earned = Math.round(baseAmount * this.wizard.computedStats.goldMultiplier)
+    const blessingMult = this.houseBlessingRemaining > 0 ? 1.08 : 1
+    const earned = Math.round(baseAmount * this.wizard.computedStats.goldMultiplier * blessingMult)
     this.wallet.coins += earned
     return earned
   }
@@ -514,6 +578,86 @@ export class WorldManager implements WorldCombatContext {
 
   openWandWorkshop(title = 'Bancada da Varinha'): void {
     this.activeInteraction = { type: 'panel', panelKind: 'wand_bench', title, description: panelDescriptions.wand_bench }
+  }
+
+  openGrimoire(title = 'Atril do Grimório'): void {
+    this.activeInteraction = { type: 'panel', panelKind: 'grimoire_lectern', title, description: panelDescriptions.grimoire_lectern }
+  }
+
+  equipSpellInGrimoireSlot(slotIndex: 0 | 1 | 2 | 3, spellId: SpellId): SpellLoadoutTuple {
+    const activeDeck = this.grimoire.activeDeckId
+    const updated = assignSpellToLoadoutSlot(this.grimoire.decks[activeDeck], slotIndex, spellId)
+    this.grimoire.decks[activeDeck] = updated
+    this.wizard.equippedSpells = [...updated]
+    this.wizard.spellCooldowns = [0, 0, 0, 0]
+    return [...updated]
+  }
+
+  selectSpellDeck(deckId: SpellDeckId): SpellLoadoutTuple {
+    this.grimoire.activeDeckId = deckId
+    const next = this.grimoire.decks[deckId]
+    this.wizard.equippedSpells = [...next]
+    this.wizard.spellCooldowns = [0, 0, 0, 0]
+    return [...next]
+  }
+
+  selectUltimate(ultimateId: UltimateId): UltimateId {
+    this.wizard.equippedUltimate = ultimateId
+    return ultimateId
+  }
+
+  upgradeSpellMasteryLevel(spellId: SpellId): boolean {
+    return upgradeSpellMastery(spellId, this.spellMastery, this.wallet).success
+  }
+
+  get comboTrialActive(): boolean {
+    return this.comboTrials.activeTrialId !== null
+  }
+
+  openComboTrials(): void {
+    this.activeInteraction = {
+      type: 'panel',
+      panelKind: 'combo_trials',
+      title: 'Desafios de Combo',
+      description: 'Pratique reações elementais e Supremos contra os bonecos de treino.',
+    }
+  }
+
+  beginComboTrial(trialId: ComboTrialId): boolean {
+    if (this.currentRoomId !== 'dueling_club') {
+      this.clearTransientRoomState()
+      this.room = CASTLE_ROOMS.dueling_club
+      this.markRoomDiscovered('dueling_club')
+      this.wizard.position = { ...this.room.spawnPoint }
+      this.prepareRoom()
+      this.camera.setBossFocus(null)
+      this.camera.position = { ...this.wizard.position }
+      this.camera.target = this.wizard.position
+      this.cameraSnapVersion++
+    }
+    this.setDuelingMode('dummies')
+    this.wizard.magic = this.wizard.maxMagic
+    if (trialId === 'trial_ultimate_mastery') {
+      this.wizard.specialCharge = 100
+    }
+    startComboTrial(this.comboTrials, trialId)
+    this.activeInteraction = null
+    return true
+  }
+
+  cancelComboTrial(): void {
+    this.comboTrials.activeTrialId = null
+    this.comboTrials.completedStepKeys = []
+    this.comboTrials.distinctReactionsInRun = []
+    this.comboTrials.elapsedSec = 0
+  }
+
+  recordComboTrialEvent(event: ComboTrialEvent): void {
+    applyComboTrialEvent(this.comboTrials, event, this.wizard, this.wallet)
+  }
+
+  recordDamageDealt(amount: number, reaction?: ElementalReactionId): void {
+    this.combatTelemetry.recordDamageDealt(amount, reaction, this.elapsedWorldSec)
   }
 
   previewWandPart(part: WandPartInstance): number {
@@ -573,6 +717,7 @@ export class WorldManager implements WorldCombatContext {
 
   setWizardLoadout(spells: WizardState['equippedSpells']): void {
     if (this.rankedLadder.activeRank !== null && this.rival && this.rival.hp > 0 && this.wizard.hp > 0) return
+    this.grimoire.decks[this.grimoire.activeDeckId] = [...spells]
     this.wizard.equippedSpells = [...spells]
     this.wizard.spellCooldowns = [0, 0, 0, 0]
   }
@@ -597,7 +742,7 @@ export class WorldManager implements WorldCombatContext {
     let nearest: InteractiveProp | null = null
     let best = Infinity
     for (const prop of this.room.props) {
-      if (prop.kind === 'secret_wall') continue
+      if (prop.kind === 'secret_wall' || prop.interactRadius <= 0) continue
       const distance = distanceToRect(this.wizard.position, prop.bounds)
       if (distance <= Math.min(prop.interactRadius, maxDistance) && distance < best) {
         nearest = prop
@@ -662,11 +807,126 @@ export class WorldManager implements WorldCombatContext {
           this.activeInteraction = { type: 'chest_opened', title, rewardText: 'Você encontrou 150 moedas e 1 estilhaço misterioso.' }
         }
         break
+      case 'herbology_table': {
+        if (this.herbologyHarvestCooldownRemaining > 0) {
+          this.activeInteraction = {
+            type: 'dialogue',
+            title,
+            lines: [
+              `Os brotos mágicos ainda estão se regenerando. Volte em ${Math.ceil(this.herbologyHarvestCooldownRemaining)}s para nova coleta.`,
+            ],
+          }
+        } else {
+          this.wallet.refineMaterials += 2
+          const coinsEarned = this.awardCoins(35)
+          this.herbologyHarvestCooldownRemaining = 60
+          this.combatEvents.push({ type: 'coins_earned', position: { ...this.wizard.position }, amount: coinsEarned })
+          this.activeInteraction = {
+            type: 'chest_opened',
+            title,
+            rewardText: `Você colheu +2 Materiais de Refino e +${coinsEarned} Moedas na Bancada de Herbologia.`,
+          }
+        }
+        break
+      }
+      case 'house_hourglasses': {
+        if (this.houseHourglassesCooldownRemaining > 0) {
+          this.activeInteraction = {
+            type: 'dialogue',
+            title,
+            lines: [
+              `As gemas das Ampulhetas das Casas ainda estão se estabilizando. Volte em ${Math.ceil(this.houseHourglassesCooldownRemaining)}s.`,
+            ],
+          }
+        } else {
+          const coinsEarned = this.awardCoins(20)
+          this.wizard.magic = Math.min(this.wizard.maxMagic, this.wizard.magic + 25)
+          this.houseHourglassesCooldownRemaining = 60
+          this.combatEvents.push({ type: 'coins_earned', position: { ...this.wizard.position }, amount: coinsEarned })
+          this.activeInteraction = {
+            type: 'chest_opened',
+            title,
+            rewardText: `As Ampulhetas das Casas concederam +${coinsEarned} Moedas e restauraram +25 de Magia.`,
+          }
+        }
+        break
+      }
+      case 'charms_podium': {
+        this.studyFocusRemaining = 90
+        this.activeInteraction = {
+          type: 'dialogue',
+          title,
+          lines: [
+            'Você revisa as anotações de encantamentos no púlpito. Foco de Estudo ativado por 90s (+12% regeneração de Magia).',
+          ],
+        }
+        break
+      }
+      case 'potions_cauldron': {
+        if (this.potionsCauldronCooldownRemaining > 0) {
+          this.activeInteraction = {
+            type: 'dialogue',
+            title,
+            lines: [
+              `O Caldeirão de Poções está fervendo uma nova infusão. Volte em ${Math.ceil(this.potionsCauldronCooldownRemaining)}s.`,
+            ],
+          }
+        } else {
+          this.wizard.hp = this.wizard.maxHp
+          this.wizard.magic = this.wizard.maxMagic
+          this.potionsCauldronCooldownRemaining = 45
+          this.activeInteraction = {
+            type: 'chest_opened',
+            title,
+            rewardText: 'Você bebeu a poção revigorante: 100% de Vida e Magia restaurados!',
+          }
+        }
+        break
+      }
+      case 'house_personal_chest': {
+        const chestHouse = prop.houseId
+        if (chestHouse && this.wizard.appearance.houseId === chestHouse) {
+          this.wizard.hp = this.wizard.maxHp
+          this.wizard.magic = this.wizard.maxMagic
+          this.houseBlessingRemaining = 120
+          if (!this.claimedHouseWelcomeChest) {
+            this.claimedHouseWelcomeChest = true
+            this.wallet.coins += 100
+            this.wallet.runes += 2
+            this.combatEvents.push({ type: 'coins_earned', position: { ...this.wizard.position }, amount: 100 })
+            this.activeInteraction = {
+              type: 'chest_opened',
+              title,
+              rewardText: 'Você abriu seu Baú Pessoal da Casa: +100 Moedas, +2 Runas, 100% de Vida/Magia restaurados e Bênção da Casa (+8% Moedas por 120s)!',
+            }
+          } else {
+            this.activeInteraction = {
+              type: 'dialogue',
+              title,
+              lines: [
+                'Você descansou em sua Sala Comunal: 100% de Vida e Magia restaurados e Bênção da Casa renovada (+8% Moedas por 120s).',
+              ],
+            }
+          }
+        } else {
+          const ownerName = chestHouse ? ACADEMY_HOUSES[chestHouse].name : 'outra Casa'
+          this.activeInteraction = {
+            type: 'dialogue',
+            title,
+            lines: [
+              `Este baú pertence aos estudantes de ${ownerName}. Você pode explorar a sala comunal livremente!`,
+            ],
+          }
+        }
+        break
+      }
       case 'npc':
       case 'training_dummy':
         this.activeInteraction = { type: 'dialogue', title, lines: prop.dialogueLines ?? ['Marcas de faíscas cobrem a armadura de treino.'] }
         break
       case 'secret_wall':
+      case 'garden_lantern':
+      case 'bioluminescent_planter':
         return null
     }
     return this.activeInteraction

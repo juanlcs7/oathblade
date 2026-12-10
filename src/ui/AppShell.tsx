@@ -22,14 +22,16 @@ import { QuestBoardPanel } from './screens/QuestBoardPanel'
 import { RankedDuelPanel, RankedVictoryCard } from './screens/RankedDuelPanel'
 import { AttributeTrainingPanel } from './screens/AttributeTrainingPanel'
 import { WandWorkshopPanel } from './screens/WandWorkshopPanel'
-import { BossEncounterHud, CombatHud, HudHeader, SecretTrialHud } from './hud/CombatHud'
+import { ActiveComboTrialBanner, BossEncounterHud, CombatHud, HudHeader, RoomEntryBanner, SecretTrialHud } from './hud/CombatHud'
+import { ComboTrialsModal } from './screens/ComboTrialsModal'
 import { RoomMinimap } from './hud/RoomMinimap'
 import { SecretTrialPanel, SecretTrialVictoryCard } from './screens/SecretTrialPanel'
 import { BossVictoryCard } from './screens/BossVictoryCard'
 import { FastTravelModal } from './screens/FastTravelModal'
+import { GrimoireModal } from './screens/GrimoireModal'
 import { SaveManagerModal } from './screens/SaveManagerModal'
+import { CharacterCreationModal } from './screens/CharacterCreationModal'
 import { TitleOverlay, type SavedJourneySummary } from './screens/TitleOverlay'
-import { SPELL_LOADOUT_PRESETS } from '../core/combat/Spells'
 
 const profileLabels = { mobile: 'Mobile', tablet: 'Tablet', desktop: 'Desktop' }
 
@@ -57,12 +59,15 @@ export function AppShell() {
         roomName: CASTLE_ROOMS[saved.currentRoomId].name,
         combatPower: instance.wizard.computedStats.combatPower,
         savedAtIso: saved.savedAtIso,
+        studentName: instance.wizard.appearance.studentName,
+        houseId: instance.wizard.appearance.houseId,
       }
       return { world: instance, initialSavedSummary: summary }
     }
     return { world: instance, initialSavedSummary: null as SavedJourneySummary | null }
   })
   const [showTitleOverlay, setShowTitleOverlay] = useState(true)
+  const [creationModalMode, setCreationModalMode] = useState<'new_journey' | 'customize' | null>(null)
   const [lastSavedAtIso, setLastSavedAtIso] = useState<string | null>(initialSavedSummary?.savedAtIso ?? null)
   const [saveModalOpen, setSaveModalOpen] = useState(false)
   const [muted, setMuted] = useState(() => gameAudio.isMuted())
@@ -95,7 +100,7 @@ export function AppShell() {
 
   useEffect(() => {
     clearAllInputs()
-  }, [location?.interaction, saveModalOpen, showTitleOverlay, clearAllInputs])
+  }, [location?.interaction, saveModalOpen, showTitleOverlay, creationModalMode, clearAllInputs])
 
   const unlockAudio = useCallback(() => {
     gameAudio.unlockAudio()
@@ -107,11 +112,14 @@ export function AppShell() {
         <CanvasShell world={world} connectInput={connectInput} onStats={setStats} onLocation={setLocation} onAutoSave={triggerAutoSave} />
       </div>
       <div className="hud-layer">
-        {location && !showTitleOverlay && !saveModalOpen && !location.interaction && !location.rankedVictory && !location.lastBossVictory && !location.lastSecretTrialVictory && (forceTouch || profile !== 'desktop') && <MobileTouchControls input={input}
+        {location && !showTitleOverlay && !creationModalMode && !saveModalOpen && !location.interaction && !location.rankedVictory && !location.lastBossVictory && !location.lastSecretTrialVictory && (forceTouch || profile !== 'desktop') && <MobileTouchControls input={input}
           slots={location.spellSlots} magic={location.vitals.magic} specialCharge={location.vitals.specialCharge}
+          equippedUltimate={location.equippedUltimate}
           clashActive={location.clashProgress !== null} />}
         <HudHeader
           roomName={location?.roomName ?? world.currentRoom.name}
+          roomZoneLabel={location?.roomZoneLabel ?? world.currentRoom.zoneLabel}
+          houseId={location?.houseId ?? world.appearance.houseId}
           combatPower={location?.combatPower ?? world.wizard.computedStats.combatPower}
           coins={location?.coins ?? 0}
           runes={location?.runes ?? 0}
@@ -136,6 +144,12 @@ export function AppShell() {
             gameAudio.playUiCue('button')
             world.openWandWorkshop()
           }}
+          onOpenGrimoire={() => {
+            input.reset('desktop')
+            input.reset('touch')
+            gameAudio.playUiCue('button')
+            world.openGrimoire()
+          }}
           onOpenQuests={() => {
             gameAudio.playUiCue('button')
             world.openQuestBoard()
@@ -153,13 +167,23 @@ export function AppShell() {
             setSaveModalOpen(true)
           }}
         />
+        {location && (
+          <RoomEntryBanner
+            roomId={location.currentRoomId}
+            roomName={location.roomName}
+            roomZoneLabel={location.roomZoneLabel}
+          />
+        )}
         <div className="hud-subrow">
-          {location && <CombatHud {...location.vitals} slots={!forceTouch && profile === 'desktop' ? location.spellSlots : undefined}
-            deck={world.currentRoomId === 'dueling_club' ? (location.spellSlots[0].id === 'ignis' ? 'Gelo/Cinética' : 'Natureza/Raio') : undefined}
+          {location && <CombatHud {...location.vitals} equippedUltimate={location.equippedUltimate} slots={!forceTouch && profile === 'desktop' ? location.spellSlots : undefined}
+            deck={world.currentRoomId === 'dueling_club' ? 'arena' : undefined}
+            activeDeckLabel={location.activeDeckId === 'deck_1' ? 'Deck I' : 'Deck II'}
             duelingMode={location.duelingMode} duelFinished={location.duelFinished}
             rankedActive={world.rankedLadder.activeRank !== null}
             rivalName={world.rival ? world.rival.name + ' · ' + world.rival.title : undefined}
             onRanking={() => { gameAudio.playUiCue('button'); world.openRankedLadder() }}
+            onComboTrials={() => { gameAudio.playUiCue('button'); world.openComboTrials() }}
+            telemetry={location.telemetry}
             onMode={mode => {
               gameAudio.playUiCue('button')
               if (mode === 'rival' && world.rankedLadder.activeRank !== null) world.startRankedDuel(world.rankedLadder.activeRank)
@@ -168,8 +192,7 @@ export function AppShell() {
             clashProgress={location.clashProgress} onTrain={() => { gameAudio.playUiCue('upgrade'); world.fillTrainingSpecial() }}
             onSwitchDeck={() => {
               gameAudio.playUiCue('button')
-              world.setWizardLoadout(world.wizard.equippedSpells[0] === 'ignis'
-                ? SPELL_LOADOUT_PRESETS.nature_storm : SPELL_LOADOUT_PRESETS.kinetic_frost)
+              world.selectSpellDeck(location.activeDeckId === 'deck_1' ? 'deck_2' : 'deck_1')
               triggerAutoSave()
             }} />}
           {location && (
@@ -180,6 +203,15 @@ export function AppShell() {
             />
           )}
         </div>
+        {location?.comboTrials.activeTrialId && (
+          <ActiveComboTrialBanner
+            progress={location.comboTrials}
+            onCancel={() => {
+              gameAudio.playUiCue('button')
+              world.cancelComboTrial()
+            }}
+          />
+        )}
         {location?.secretTrial.status === 'active' && <SecretTrialHud trial={location.secretTrial} hp={location.trialOpponentHp ?? 0}
           onAbandon={() => { input.reset('desktop'); input.reset('touch'); world.abandonSecretTrial() }} />}
         {location?.lastSecretTrialVictory && <SecretTrialVictoryCard summary={location.lastSecretTrialVictory}
@@ -195,11 +227,53 @@ export function AppShell() {
           onChallenge={rank => { input.reset('desktop'); input.reset('touch'); world.startRankedDuel(rank) }}
           onClose={() => world.dismissRankedVictory()} />}
         {location && <InteractionOverlay location={location}
-          training={location.interaction?.type === 'panel' && location.interaction.panelKind === 'fast_travel_hearth' ?
+          training={location.interaction?.type === 'panel' && location.interaction.panelKind === 'combo_trials' ?
+            <ComboTrialsModal
+              progress={location.comboTrials}
+              onStartTrial={trialId => {
+                input.reset('desktop')
+                input.reset('touch')
+                gameAudio.playUiCue('upgrade')
+                world.beginComboTrial(trialId)
+              }}
+              onClose={() => world.closeInteraction()}
+            /> :
+            location.interaction?.type === 'panel' && location.interaction.panelKind === 'grimoire_lectern' ?
+            <GrimoireModal
+              grimoire={world.grimoire}
+              equippedUltimate={location.equippedUltimate}
+              spellMastery={world.spellMastery}
+              runes={location.runes}
+              coins={location.coins}
+              onSelectDeck={deckId => {
+                gameAudio.playUiCue('button')
+                world.selectSpellDeck(deckId)
+                triggerAutoSave()
+              }}
+              onEquipSlot={(slotIndex, spellId) => {
+                gameAudio.playUiCue('upgrade')
+                world.equipSpellInGrimoireSlot(slotIndex, spellId)
+                triggerAutoSave()
+              }}
+              onSelectUltimate={ultimateId => {
+                gameAudio.playUiCue('upgrade')
+                world.selectUltimate(ultimateId)
+                triggerAutoSave()
+              }}
+              onUpgradeMastery={spellId => {
+                if (world.upgradeSpellMasteryLevel(spellId)) {
+                  gameAudio.playUiCue('upgrade')
+                  triggerAutoSave()
+                }
+              }}
+              onClose={() => world.closeInteraction()}
+            /> :
+            location.interaction?.type === 'panel' && location.interaction.panelKind === 'fast_travel_hearth' ?
             <FastTravelModal
               currentRoomId={location.currentRoomId}
               discoveredRooms={location.discoveredRooms}
               hasActiveEncounter={location.hasActiveEncounter}
+              playerHouseId={world.appearance.houseId}
               onTravel={roomId => {
                 input.reset('desktop')
                 input.reset('touch')
@@ -282,6 +356,11 @@ export function AppShell() {
               }
               return result
             }}
+            onOpenCharacterCreation={() => {
+              gameAudio.playUiCue('button')
+              setSaveModalOpen(false)
+              setCreationModalMode('customize')
+            }}
             onResetProgress={() => {
               clearLocalStorageSave()
               const fresh = serializeWorldToSaveData(
@@ -309,18 +388,39 @@ export function AppShell() {
             onNewJourney={() => {
               gameAudio.unlockAudio()
               gameAudio.playUiCue('button')
-              if (initialSavedSummary) {
+              clearAllInputs()
+              setShowTitleOverlay(false)
+              setCreationModalMode('new_journey')
+            }}
+          />
+        )}
+        {creationModalMode && (
+          <CharacterCreationModal
+            initialAppearance={world.appearance}
+            wandPrimaryColor={world.wizard.wandVisualTheme.primaryColor}
+            onComplete={appearance => {
+              gameAudio.playUiCue('quest_claim')
+              if (creationModalMode === 'new_journey' && initialSavedSummary) {
                 clearLocalStorageSave()
                 const fresh = serializeWorldToSaveData(
                   new WorldManager('central_courtyard', Math.random),
                   new Date().toISOString(),
                 )
                 hydrateWorldFromSaveData(world, fresh)
-                setLastSavedAtIso(null)
               }
+              world.applyCharacterProfile(appearance)
+              triggerAutoSave()
               clearAllInputs()
-              setShowTitleOverlay(false)
+              setCreationModalMode(null)
             }}
+            onCancel={
+              creationModalMode === 'customize'
+                ? () => {
+                    clearAllInputs()
+                    setCreationModalMode(null)
+                  }
+                : undefined
+            }
           />
         )}
       </div>

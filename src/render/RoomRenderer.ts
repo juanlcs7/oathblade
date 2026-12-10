@@ -1,3 +1,4 @@
+import { ACADEMY_HOUSES, type AcademyHouseId } from '../core/character/HouseSystem'
 import type { InteractiveProp, RoomDefinition } from '../core/world/RoomTypes'
 import type { WallCollider } from '../core/physics/Collision'
 import type { WorldManager } from '../core/world/WorldManager'
@@ -5,8 +6,19 @@ import type { Size, Vector2D } from '../shared/types'
 import { drawOriginRune } from './GridRenderer'
 import { drawTrainingDummy } from './WizardRenderer'
 import { getRoomVisualTheme, type RoomVisualTheme } from './tiles/RoomThemeConfig'
-import { getRoomFloorTile, getRoomWallTile, pickFloorTileVariant, ROOM_TILE_SIZE } from './tiles/RoomTileAtlas'
-import { drawDirectionalPortal, drawPixelProp } from './tiles/PropSpriteRenderer'
+import { getAnimatedWaterTile, getRoomFloorTile, getRoomWallTile, pickFloorTileVariant, ROOM_TILE_SIZE } from './tiles/RoomTileAtlas'
+import {
+  drawAlchemyBench,
+  drawCanopyBed,
+  drawClassroomDesk,
+  drawDirectionalPortal,
+  drawHouseArmchair,
+  drawHouseBanquetTable,
+  drawPixelGardenBed,
+  drawPixelProp,
+  drawPixelTree,
+  drawStairBalustrade,
+} from './tiles/PropSpriteRenderer'
 
 function disc(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string) {
   ctx.beginPath()
@@ -205,12 +217,46 @@ function drawTiledWalls(
   room: RoomDefinition,
   walls: WallCollider[],
   theme: RoomVisualTheme,
+  timeSec: number,
 ) {
   const perimeterTile = getRoomWallTile(room.id, 'perimeter')
   const pillarTile = getRoomWallTile(room.id, 'pillar')
 
   for (const wall of walls) {
+    if (wall.id.startsWith('water-')) continue
     const { x, y, width, height } = wall.bounds
+    if (wall.id.startsWith('tree-')) {
+      drawPixelTree(ctx, wall.bounds)
+      continue
+    }
+    if (wall.id.startsWith('bed-') || wall.id.startsWith('planter-')) {
+      drawPixelGardenBed(ctx, wall.bounds, wall.id.startsWith('planter-'))
+      continue
+    }
+    if (wall.tag === 'head_table' || wall.tag?.startsWith('house_table_')) {
+      drawHouseBanquetTable(ctx, wall.bounds, wall.tag)
+      continue
+    }
+    if (wall.tag === 'classroom_desk') {
+      drawClassroomDesk(ctx, wall.bounds)
+      continue
+    }
+    if (wall.tag === 'alchemy_bench') {
+      drawAlchemyBench(ctx, wall.bounds, timeSec)
+      continue
+    }
+    if (wall.tag === 'stair_balustrade') {
+      drawStairBalustrade(ctx, wall.bounds)
+      continue
+    }
+    if (wall.tag?.startsWith('canopy_bed_')) {
+      drawCanopyBed(ctx, wall.bounds, wall.tag.replace('canopy_bed_', '') as AcademyHouseId)
+      continue
+    }
+    if (wall.tag?.startsWith('house_armchair_')) {
+      drawHouseArmchair(ctx, wall.bounds, wall.tag.replace('house_armchair_', '') as AcademyHouseId)
+      continue
+    }
     const tile = PERIMETER_IDS.has(wall.id) ? perimeterTile : pillarTile
     ctx.save()
     ctx.fillStyle = 'rgba(6, 10, 18, 0.5)'
@@ -292,6 +338,133 @@ function drawRoomArchitecturalMarkings(
       ctx.lineTo(Math.cos(a) * 180, Math.sin(a) * 180)
       ctx.stroke()
     }
+  } else if (room.id === 'castle_grounds') {
+    // Caminhos de pedra cruzando os jardins
+    ctx.globalAlpha = 0.48
+    ctx.fillStyle = '#252f38'
+    ctx.fillRect(-52, bounds.y + 24, 104, height - 48)
+    ctx.fillRect(bounds.x + 24, -52, width - 48, 104)
+  } else if (room.id === 'black_lake_bridge') {
+    // Pier de madeira ao sul da ponte
+    ctx.globalAlpha = 0.95
+    ctx.fillStyle = '#4c3424'
+    ctx.fillRect(240, 116, 120, 160)
+    ctx.strokeStyle = '#7c553b'
+    ctx.lineWidth = 2
+    ctx.strokeRect(241, 116, 118, 159)
+    ctx.strokeStyle = '#2e1e14'
+    ctx.lineWidth = 1
+    for (let py = 132; py < 276; py += 16) {
+      ctx.beginPath()
+      ctx.moveTo(240, py)
+      ctx.lineTo(360, py)
+      ctx.stroke()
+    }
+    // Parapeitos de pedra da ponte
+    ctx.fillStyle = '#475569'
+    ctx.fillRect(-420, -122, 1036, 8)
+    ctx.fillRect(-420, 114, 660, 8)
+    ctx.fillRect(360, 114, 256, 8)
+  } else if (room.id === 'great_hall') {
+    // Passadeira cerimonial dourada no corredor central
+    ctx.globalAlpha = 0.35
+    ctx.fillStyle = '#78350f'
+    ctx.fillRect(-48, -330, 96, 780)
+    ctx.strokeStyle = '#f59e0b'
+    ctx.lineWidth = 2
+    ctx.strokeRect(-44, -326, 88, 772)
+  } else if (room.id === 'grand_staircase') {
+    // Degraus centrais de pedra + Retratos Mágicos nas paredes
+    ctx.globalAlpha = 0.65
+    ctx.strokeStyle = '#94a3b8'
+    ctx.lineWidth = 1.5
+    for (let s = -420; s <= -300; s += 16) {
+      ctx.strokeRect(-56, s, 112, 12)
+      ctx.strokeRect(-56, -s - 12, 112, 12)
+    }
+    const portraits = [-360, -180, 180, 360]
+    for (const px of portraits) {
+      ctx.fillStyle = '#92400e'
+      ctx.fillRect(px - 22, bounds.y + 6, 44, 16)
+      ctx.fillStyle = '#334155'
+      ctx.fillRect(px - 18, bounds.y + 9, 36, 10)
+      ctx.fillStyle = '#fbbf24'
+      ctx.fillRect(px - 4, bounds.y + 11, 8, 6)
+    }
+  } else if (room.id === 'charms_classroom') {
+    // Lousa rúnica na parede norte
+    ctx.globalAlpha = 0.9
+    ctx.fillStyle = '#0f2922'
+    ctx.fillRect(-160, bounds.y + 6, 320, 18)
+    ctx.strokeStyle = '#92400e'
+    ctx.lineWidth = 2
+    ctx.strokeRect(-160, bounds.y + 6, 320, 18)
+    ctx.fillStyle = '#93c5fd'
+    ctx.fillRect(-120, bounds.y + 13, 60, 2)
+    ctx.fillRect(-30, bounds.y + 13, 70, 2)
+    ctx.fillRect(70, bounds.y + 13, 50, 2)
+  } else if (room.id.startsWith('dormitory_')) {
+    const houseId = room.id.replace('dormitory_', '') as AcademyHouseId
+    const house = ACADEMY_HOUSES[houseId]
+    // Tapete central da sala comunal na cor da Casa
+    ctx.globalAlpha = 0.52
+    ctx.fillStyle = house.primaryColor
+    ctx.fillRect(-190, 60, 380, 190)
+    ctx.strokeStyle = house.secondaryColor
+    ctx.lineWidth = 3
+    ctx.strokeRect(-184, 66, 368, 178)
+    // Estandarte / Brasão da Casa na parede norte
+    ctx.globalAlpha = 0.92
+    ctx.fillStyle = house.primaryColor
+    ctx.fillRect(-44, bounds.y + 6, 88, 22)
+    ctx.strokeStyle = house.secondaryColor
+    ctx.lineWidth = 2
+    ctx.strokeRect(-44, bounds.y + 6, 88, 22)
+    ctx.fillStyle = house.secondaryColor
+    ctx.fillRect(-10, bounds.y + 12, 20, 10)
+    // Janelas submersas esmeralda em Viperion
+    if (room.id === 'dormitory_viperion') {
+      for (const wx of [-260, 200]) {
+        ctx.fillStyle = '#064e3b'
+        ctx.fillRect(wx, bounds.y + 6, 60, 16)
+        ctx.fillStyle = '#10b981'
+        ctx.fillRect(wx + 6, bounds.y + 9, 48, 10)
+      }
+    }
+  }
+  ctx.restore()
+}
+
+function drawAnimatedWaterZones(
+  ctx: CanvasRenderingContext2D,
+  room: RoomDefinition,
+  timeSec: number,
+) {
+  if (!room.waterZones || room.waterZones.length === 0) return
+  const frame = (Math.floor(timeSec * 2.2) % 3) as 0 | 1 | 2
+  const waterTile = getAnimatedWaterTile(frame)
+
+  ctx.save()
+  ctx.imageSmoothingEnabled = false
+  for (const zone of room.waterZones) {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(zone.x, zone.y, zone.width, zone.height)
+    ctx.clip()
+    if (waterTile) {
+      for (let ty = zone.y; ty < zone.y + zone.height; ty += ROOM_TILE_SIZE) {
+        for (let tx = zone.x; tx < zone.x + zone.width; tx += ROOM_TILE_SIZE) {
+          ctx.drawImage(waterTile, tx, ty, ROOM_TILE_SIZE, ROOM_TILE_SIZE)
+        }
+      }
+    } else {
+      ctx.fillStyle = '#0b192c'
+      ctx.fillRect(zone.x, zone.y, zone.width, zone.height)
+    }
+    ctx.restore()
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)'
+    ctx.lineWidth = 2
+    ctx.strokeRect(zone.x + 1, zone.y + 1, zone.width - 2, zone.height - 2)
   }
   ctx.restore()
 }
@@ -353,11 +526,12 @@ export function renderRoom(
   }
   ctx.restore()
 
-  // 2. Marcações arquitetônicas centrais
+  // 2. Regiões de água animada (Lago Negro) e marcações arquitetônicas centrais
+  drawAnimatedWaterZones(ctx, room, timeSec)
   drawRoomArchitecturalMarkings(ctx, room, theme)
 
   // 3. Paredes externas e pilares 2.5D alinhados ao hitbox exato
-  drawTiledWalls(ctx, room, room.walls, theme)
+  drawTiledWalls(ctx, room, room.walls, theme, timeSec)
   if (room.id === 'central_courtyard') drawFountain(ctx)
 
   // 4. Portais e props interativos pixel-art

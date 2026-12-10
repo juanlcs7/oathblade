@@ -16,12 +16,30 @@ import {
   renderDynamicLighting,
   renderScreenVignette,
 } from './atmosphere/DynamicLightingRenderer'
+import {
+  createAmbientStudentsForRoom,
+  resolveRoomArchitecturalDecor,
+  updateAmbientStudents,
+  type AmbientStudentEntity,
+  type RoomArchitecturalDecor,
+} from './castle/CastleLifeSystem'
+import {
+  renderAmbientStudents,
+  renderFloatingCandles,
+  renderFloorLightBeams,
+  renderWallArchitecturalDetails,
+} from './castle/CastleLifeRenderer'
+import type { AcademyHouseId } from '../core/character/HouseSystem'
 import { ProjectileRenderer } from './ProjectileRenderer'
 import { CombatFeedbackManager } from './CombatFeedbackManager'
 import type { WizardState } from '../core/entities/Wizard'
 import { isGuardBroken } from '../core/combat/StabilitySystem'
 
 import type { ResourceWallet } from '../core/inventory/ResourceTypes'
+import type { SpellDeckId } from '../core/spells/GrimoireSystem'
+import type { UltimateId } from '../core/combat/UltimateSystem'
+import type { CombatTelemetrySnapshot } from '../core/combat/CombatTelemetry'
+import type { ComboTrialProgressState } from '../core/combat/ComboTrialSystem'
 
 export interface FrameStats {
   fps: number
@@ -36,6 +54,10 @@ export interface LocationInfo extends ResourceWallet {
   boss: { name: string; hp: number; maxHp: number; stability: number; maxStability: number; enraged: boolean } | null
   lastBossVictory: WorldManager['lastBossVictory']
   spellSlots: { id: WizardState['equippedSpells'][number]; remaining: number }[]
+  activeDeckId: SpellDeckId
+  equippedUltimate: UltimateId
+  comboTrials: ComboTrialProgressState
+  telemetry: CombatTelemetrySnapshot
   vitals: Pick<WizardState, 'hp' | 'maxHp' | 'magic' | 'maxMagic' | 'stability' | 'maxStability' | 'specialCharge'> & { guardBroken: boolean }
   clashProgress: number | null
   duelingMode: 'dummies' | 'rival'
@@ -47,6 +69,8 @@ export interface LocationInfo extends ResourceWallet {
   discoveredRooms: RoomId[]
   hasActiveEncounter: boolean
   roomName: string
+  roomZoneLabel: string
+  houseId: AcademyHouseId
   nearby: InteractiveProp | null
   interaction: InteractionPayload | null
   secretWallUnlocked: boolean
@@ -74,6 +98,8 @@ export class EngineRunner {
   private framedTrialRival: WorldManager['rival'] = null
   private roomFadeAlpha = 0
   private readonly ambientParticles = new AmbientParticleSystem()
+  private ambientStudents: AmbientStudentEntity[] = []
+  private roomDecor: RoomArchitecturalDecor
   private previousWizardPosition: Vector2D
   private previousCameraPosition: Vector2D
   private previousZoom: number
@@ -109,6 +135,8 @@ export class EngineRunner {
     this.lastCameraSnapVersion = world.cameraSnapVersion
     this.wizardAnimSnapshot = this.wizardAnimator.update(world.wizard, false, 0)
     this.ambientParticles.resetForRoom(this.world.currentRoomId, this.getCurrentRoomBounds())
+    this.ambientStudents = createAmbientStudentsForRoom(this.world.currentRoom)
+    this.roomDecor = resolveRoomArchitecturalDecor(this.world.currentRoom)
   }
 
   private getCurrentRoomBounds() {
@@ -153,9 +181,22 @@ export class EngineRunner {
       hasActiveEncounter: this.world.hasActiveEncounter,
       clashProgress: this.world.beamClash?.progress ?? null,
       spellSlots: this.world.wizard.equippedSpells.map((id, i) => ({ id, remaining: Math.ceil(this.world.wizard.spellCooldowns[i] * 10) / 10 })),
+      activeDeckId: this.world.grimoire.activeDeckId,
+      equippedUltimate: this.world.wizard.equippedUltimate,
+      comboTrials: {
+        activeTrialId: this.world.comboTrials.activeTrialId,
+        completedTrialIds: [...this.world.comboTrials.completedTrialIds],
+        completedStepKeys: [...this.world.comboTrials.completedStepKeys],
+        distinctReactionsInRun: [...this.world.comboTrials.distinctReactionsInRun],
+        elapsedSec: Math.round(this.world.comboTrials.elapsedSec * 10) / 10,
+      },
+      telemetry: this.world.combatTelemetry.getSnapshot(),
       vitals: { hp, maxHp, magic: Math.floor(magic), maxMagic, stability: Math.floor(this.world.wizard.stability),
         specialCharge: this.world.wizard.specialCharge, maxStability: this.world.wizard.maxStability, guardBroken: isGuardBroken(this.world.wizard) },
-      roomName: this.world.currentRoom.name, nearby: this.nearby, interaction: this.world.activeInteraction,
+      roomName: this.world.currentRoom.name,
+      roomZoneLabel: this.world.currentRoom.zoneLabel,
+      houseId: this.world.wizard.appearance.houseId,
+      nearby: this.nearby, interaction: this.world.activeInteraction,
       secretWallUnlocked: this.world.secretWallUnlocked, secretChestOpened: this.world.secretChestOpened,
       ...this.world.wallet,
     }
@@ -172,6 +213,8 @@ export class EngineRunner {
       this.feedback.clear()
       this.currentRoomId = this.world.currentRoomId
       this.ambientParticles.resetForRoom(this.currentRoomId, this.getCurrentRoomBounds())
+      this.ambientStudents = createAmbientStudentsForRoom(this.world.currentRoom)
+      this.roomDecor = resolveRoomArchitecturalDecor(this.world.currentRoom)
       this.roomFadeAlpha = 0.75
     }
     this.camera.position = { ...wizard.position }
@@ -216,7 +259,9 @@ export class EngineRunner {
           type === 'spell_cast' ||
           type === 'cone_wave' ||
           type === 'beam_fire' ||
-          type === 'ultimate_beam'
+          type === 'ultimate_beam' ||
+          type === 'meteor_impact' ||
+          type === 'phoenix_wave'
         ) {
           justCastSpellOrSpark = true
           break
@@ -254,6 +299,14 @@ export class EngineRunner {
     if (changedRoom || nearby !== this.nearby || this.published?.interaction !== this.world.activeInteraction
       || wizard.spellCooldowns.some((cd, i) => Math.ceil(cd * 10) / 10 !== this.published?.spellSlots[i].remaining)
       || wizard.equippedSpells.some((id, i) => id !== this.published?.spellSlots[i].id)
+      || this.published?.activeDeckId !== this.world.grimoire.activeDeckId
+      || this.published?.equippedUltimate !== wizard.equippedUltimate
+      || this.published?.comboTrials.activeTrialId !== this.world.comboTrials.activeTrialId
+      || this.published?.comboTrials.completedStepKeys.length !== this.world.comboTrials.completedStepKeys.length
+      || this.published?.comboTrials.completedTrialIds.length !== this.world.comboTrials.completedTrialIds.length
+      || this.published?.comboTrials.elapsedSec !== Math.round(this.world.comboTrials.elapsedSec * 10) / 10
+      || this.published?.telemetry.rollingDps !== this.world.combatTelemetry.rollingDps
+      || this.published?.telemetry.lastReactionId !== this.world.combatTelemetry.lastReactionId
       || vitals?.magic !== Math.floor(wizard.magic) || vitals.hp !== wizard.hp
       || vitals.stability !== Math.floor(wizard.stability) || vitals.maxStability !== wizard.maxStability
       || vitals.specialCharge !== wizard.specialCharge || this.published?.clashProgress !== (this.world.beamClash?.progress ?? null)
@@ -276,6 +329,7 @@ export class EngineRunner {
       || this.published.readyQuestCount !== this.world.readyQuestCount
       || this.published.combatPower !== wizard.computedStats.combatPower
       || this.published.currentRoomId !== this.world.currentRoomId
+      || this.published.houseId !== wizard.appearance.houseId
       || this.published.hasActiveEncounter !== this.world.hasActiveEncounter
       || this.published.discoveredRooms.length !== this.world.discoveredRooms.length
       || vitals.guardBroken !== isGuardBroken(wizard)
@@ -308,6 +362,7 @@ export class EngineRunner {
     const activeBoss = this.world.currentRoomId === 'boss_sanctum' ? this.world.boss : null
     const particleIntensity = activeBoss && activeBoss.hp > 0 && activeBoss.enraged ? 1.65 : 1
     this.ambientParticles.update(delta, this.getCurrentRoomBounds(), particleIntensity)
+    updateAmbientStudents(this.ambientStudents, delta, this.world.currentRoom)
     if (this.roomFadeAlpha > 0) {
       this.roomFadeAlpha = Math.max(0, this.roomFadeAlpha - (delta * 0.75) / 0.22)
     }
@@ -329,10 +384,14 @@ export class EngineRunner {
       viewport: this.camera.viewport,
       timeSec,
     })
+    renderFloorLightBeams(ctx, this.roomDecor, timeSec)
+    renderWallArchitecturalDetails(ctx, this.roomDecor, timeSec)
+    renderAmbientStudents(ctx, this.ambientStudents, timeSec)
     this.bossRenderer.draw(ctx, activeBoss, events, timestamp)
     if (this.world.rival && this.world.currentRoomId === this.world.rival.roomId) drawRival(ctx, this.world.rival, timestamp)
     drawWizard(ctx, { ...wizard, position: wizardPosition }, timestamp, this.wizardAnimSnapshot)
-    this.sparks.draw(ctx, this.world.projectiles, events, timestamp, this.world.beamClash, wizard)
+    renderFloatingCandles(ctx, this.roomDecor, timeSec)
+    this.sparks.draw(ctx, this.world.projectiles, events, timestamp, this.world.beamClash, wizard, this.world.pendingMeteorStrikes)
 
     const safeZoom = Math.max(0.25, zoom)
     const halfW = width / (2 * safeZoom) + 32
@@ -358,6 +417,7 @@ export class EngineRunner {
       timeSec,
       secretChestOpened: this.world.secretChestOpened,
       secretWallUnlocked: this.world.secretWallUnlocked,
+      decor: this.roomDecor,
     })
     renderDynamicLighting(ctx, lights)
 

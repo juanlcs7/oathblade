@@ -5,6 +5,7 @@ import type { Vector2D } from '../../shared/types'
 import type { LocationInfo } from '../../render/EngineRunner'
 import { SpellLabel } from '../hud/SpellLabel'
 import { SPELLS } from '../../core/combat/Spells'
+import { ULTIMATE_CATALOG, type UltimateId } from '../../core/combat/UltimateSystem'
 
 const RADIUS = 56
 const DEADZONE = 0.12
@@ -28,8 +29,8 @@ interface Gesture {
 const isSpell = (control: Control) => control.startsWith('spell')
 const aims = (control: Control) => control === 'primary' || isSpell(control)
 
-export function MobileTouchControls({ input, slots, magic, specialCharge, clashActive }: {
-  input: InputAccumulator; slots: LocationInfo['spellSlots']; magic: number; specialCharge: number; clashActive: boolean
+export function MobileTouchControls({ input, slots, magic, specialCharge, equippedUltimate, clashActive }: {
+  input: InputAccumulator; slots: LocationInfo['spellSlots']; magic: number; specialCharge: number; equippedUltimate: UltimateId; clashActive: boolean
 }) {
   const gestures = useRef(new Map<number, Gesture>())
   const [stick, setStick] = useState<{ origin: Vector2D; offset: Vector2D } | null>(null)
@@ -141,9 +142,17 @@ export function MobileTouchControls({ input, slots, magic, specialCharge, clashA
       <div className="action-arc" role="group" aria-label="Ações do bruxo">
         {buttons.map(({ action, label, text }) => {
           const slot = isSpell(action) ? slots[Number(action.slice(-1)) - 1] : undefined
-          const name = slot ? `${SPELLS[slot.id].name} · ${SPELLS[slot.id].magicCost} de magia` : label
+          const ultDef = ULTIMATE_CATALOG[equippedUltimate]
+          const name = slot
+            ? `${SPELLS[slot.id].name} · ${SPELLS[slot.id].magicCost} de magia`
+            : action === 'ultimate'
+              ? `${ultDef.name} (${specialCharge >= 100 ? 'Pronto' : Math.floor(specialCharge) + '%'})`
+              : label
+          const displayText =
+            action === 'ultimate' && specialCharge >= 100 ? ultDef.shortName : text
           return (
           <button type="button" key={action} className={`action-button action-${action}`}
+            style={slot ? { borderColor: SPELLS[slot.id].color } : undefined}
             data-ready={action === 'ultimate' && specialCharge >= 100} data-held={buttonAngles.has(action)} aria-label={name} title={name}
             onPointerDown={event => start(event, action)} {...handlers}
             onClick={event => {
@@ -152,7 +161,7 @@ export function MobileTouchControls({ input, slots, magic, specialCharge, clashA
               input.setAction(action, false, 'touch')
             }}>
             {action === 'primary' && <span aria-hidden="true">✧</span>}
-            {slot ? <SpellLabel {...slot} magic={magic} /> : text}
+            {slot ? <SpellLabel {...slot} magic={magic} /> : displayText}
             {buttonAngles.get(action) != null && <i aria-hidden="true" className="touch-aim"
               style={{ transform: `rotate(${buttonAngles.get(action)}rad)` }} />}
           </button>

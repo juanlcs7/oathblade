@@ -6,10 +6,12 @@ import { createStability, type StabilityState } from '../combat/StabilitySystem'
 import { computeWizardStats, createInitialStatSources } from '../progression/StatsCalculator'
 import type { ComputedWizardStats, StatSourceBreakdown } from '../progression/StatsTypes'
 
+import { createDefaultWizardAppearance, type WizardAppearance } from '../character/HouseSystem'
 import { computeEquippedWandEffects, createStarterWandLoadout } from '../wand/WandCalculator'
 import type { EquippedWandState, WandVisualTheme, WandPassiveId } from '../wand/WandTypes'
 
 export interface WizardState extends StabilityState {
+  appearance: WizardAppearance
   equippedWand: EquippedWandState
   wandVisualTheme: WandVisualTheme
   activeWandPassives: WandPassiveId[]
@@ -31,7 +33,8 @@ export interface WizardState extends StabilityState {
   primaryCooldownRemaining: number
   shieldActive: boolean
   specialCharge: number
-  equippedUltimate: import('../combat/SpecialSystem').UltimateId
+  equippedUltimate: import('../combat/UltimateSystem').UltimateId
+  phoenixAegisRemaining: number
   equippedSpells: [SpellId, SpellId, SpellId, SpellId]
   spellCooldowns: [number, number, number, number]
   dashTimer: number
@@ -54,6 +57,7 @@ export function createWizard(x: number, y: number, equippedWand = createStarterW
   statSources.wandBonuses = effects.attributeBonuses
   const computedStats = computeWizardStats(statSources, effects.magicRegenBonus)
   return {
+    appearance: createDefaultWizardAppearance(),
     statuses: {}, statSources, computedStats, equippedWand, wandVisualTheme: effects.visualTheme,
     specialChargeMultiplier: effects.specialChargeMultiplier, activeWandPassives: effects.activePassives,
     id: 'player',
@@ -70,7 +74,7 @@ export function createWizard(x: number, y: number, equippedWand = createStarterW
     magicRegenPerSec: computedStats.magicRegenPerSec,
     primaryCooldownRemaining: 0,
     shieldActive: false,
-    specialCharge: 0, equippedUltimate: 'judgment_beam',
+    specialCharge: 0, equippedUltimate: 'astral_beam', phoenixAegisRemaining: 0,
     equippedSpells: [...SPELL_LOADOUT_PRESETS.kinetic_frost],
     spellCooldowns: [0, 0, 0, 0],
     dashTimer: 0, dashCooldownRemaining: 0, invulnerableTimer: 0, dashDirection: { x: 1, y: 0 },

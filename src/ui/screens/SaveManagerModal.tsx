@@ -14,6 +14,7 @@ export function SaveManagerModal({
   onSaveNow,
   onExportJson,
   onImportJson,
+  onOpenCharacterCreation,
   onResetProgress,
   onClose,
 }: {
@@ -23,6 +24,7 @@ export function SaveManagerModal({
   onSaveNow: () => void
   onExportJson: () => string
   onImportJson: (rawJson: string) => { ok: boolean; error?: string }
+  onOpenCharacterCreation: () => void
   onResetProgress: () => void
   onClose: () => void
 }) {
@@ -125,6 +127,9 @@ export function SaveManagerModal({
           <div className="save-actions-stack">
             <button type="button" onClick={handleSaveNow}>
               Salvar Agora
+            </button>
+            <button type="button" onClick={onOpenCharacterCreation}>
+              Chapéu / Visual
             </button>
             <button type="button" onClick={handleExport}>
               Exportar Backup JSON

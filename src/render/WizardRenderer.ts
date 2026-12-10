@@ -238,6 +238,31 @@ export function drawWizard(
     ctx.restore()
   }
 
+  // Anel e asas solares douradas durante Égide da Fênix
+  if (wizard.phoenixAegisRemaining > 0) {
+    ctx.save()
+    const flap = Math.sin(now / 140) * 3
+    ctx.strokeStyle = '#fbbf24'
+    ctx.shadowColor = '#f59e0b'
+    ctx.shadowBlur = 12
+    ctx.lineWidth = 2.2
+    ctx.globalAlpha = 0.72 + 0.18 * Math.sin(now / 180)
+    ctx.beginPath()
+    ctx.arc(0, 0, wizard.radius + 11, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.28)'
+    for (const side of [-1, 1]) {
+      ctx.beginPath()
+      ctx.moveTo(side * 10, -2)
+      ctx.quadraticCurveTo(side * 28, -18 + flap, side * 34, -4 + flap)
+      ctx.quadraticCurveTo(side * 24, 10, side * 10, 6)
+      ctx.closePath()
+      ctx.fill()
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+
   // Sombra elíptica suave alinhada ao hitbox real (wizard.radius = 18)
   ctx.fillStyle = 'rgba(8, 12, 24, 0.52)'
   ctx.beginPath()
@@ -274,7 +299,12 @@ export function drawWizard(
   }
 
   // Sprite pixel-art do bruxo em escala nítida (scale = 2 -> 40x48 px)
-  const sprite = getWizardSpriteFrame(anim.state, anim.frameIndex, wizard.wandVisualTheme.primaryColor)
+  const sprite = getWizardSpriteFrame(
+    anim.state,
+    anim.frameIndex,
+    wizard.wandVisualTheme.primaryColor,
+    wizard.appearance,
+  )
   ctx.save()
   ctx.imageSmoothingEnabled = false
   if (anim.flipX) ctx.scale(-1, 1)

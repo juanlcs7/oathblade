@@ -9,7 +9,8 @@ import { damageCombatTarget, type CombatTargetState } from '../entities/CombatTa
 import { clampWizardVitals, consumeMagic, restoreMagic, type WizardState } from '../entities/Wizard'
 import { SPELLS, type SpellId } from './Spells'
 import { applyElementalStatus, isTargetStunned, updateTargetStatuses } from './StatusEffects'
-import { tryTriggerSpellReaction } from './ElementalReactions'
+import { tryTriggerSpellReaction, type ElementalReactionId } from './ElementalReactions'
+import type { ComboTrialEvent } from './ComboTrialSystem'
 import { resolveAimDirection } from '../input/AimAssist'
 import type { PlayerInputFrame } from '../input/InputState'
 import type { WallCollider } from '../physics/Collision'
@@ -20,6 +21,8 @@ import { applyStabilityDamage, isGuardBroken, updateStabilityState } from './Sta
 import { isFrontalShieldBlock, PARRY_MAGIC_REFUND, SHIELD_BLOCK_MAGIC_COST, SHIELD_RADIUS_OFFSET, shatterShield, updateWizardShield } from './ShieldSystem'
 
 import { addSpecialCharge, castWizardUltimate, SPECIAL_GAIN } from './SpecialSystem'
+import { updatePendingMeteorStrikes, type PendingMeteorStrike } from './UltimateSystem'
+import { computeEffectiveSpellStats, type SpellMasteryMap } from '../spells/SpellMasterySystem'
 import { finishBeamClash, shouldTriggerBeamClash, startBeamClash, updateBeamClash, type BeamClashState } from './BeamClashSystem'
 
 import type { QuestTriggerEvent } from '../quests/QuestTypes'
@@ -34,6 +37,10 @@ export interface WorldCombatContext {
   rival?: RivalDuelistState | null
   awardRivalReward?(): number
   recordQuestEvent?(event: QuestTriggerEvent): void
+  recordComboTrialEvent?(event: ComboTrialEvent): void
+  recordDamageDealt?(amount: number, reaction?: ElementalReactionId): void
+  comboTrialActive?: boolean
+  studyFocusRemaining?: number
   beamClash?: BeamClashState | null
   currentRoom?: import('../world/RoomTypes').RoomDefinition
   unlockSecretPassage?(source: 'fire_spell'): boolean
@@ -45,6 +52,8 @@ export interface WorldCombatContext {
   projectileWalls: WallCollider[]
   projectiles: ProjectileEntity[]
   combatEvents: CombatVisualEvent[]
+  pendingMeteorStrikes?: PendingMeteorStrike[]
+  spellMastery?: SpellMasteryMap
   nextProjectileId: number
   lockedTargetId: string | null
 }
@@ -82,6 +91,7 @@ function hitTarget(state: WorldCombatContext, shot: Hit & { kind?: ProjectileEnt
   if (target.hp === 0 && state.lockedTargetId === target.id) state.lockedTargetId = null
   const before = state.wizard.magic
   if (shot.ownerId === state.wizard.id) restoreMagic(state.wizard, shot.magicGainOnHit)
+  if (playerHit && damage > 0) state.recordDamageDealt?.(damage)
   state.combatEvents.push({ type: 'hit', position: shot.position, amount: damage, isCritical, magicRestored: state.wizard.magic - before })
 }
 
@@ -105,7 +115,8 @@ function hitWizard(state: WorldCombatContext, shot: ProjectileEntity, blocked: b
     }
   } else {
     const { finalDamage, isCritical: critical } = wizardIncomingDamage(shot.damage, isGuardBroken(wizard), wizard.computedStats)
-    const damage = Math.min(wizard.hp, finalDamage)
+    const mitigated = wizard.phoenixAegisRemaining > 0 ? Math.max(1, Math.round(finalDamage * 0.6)) : finalDamage
+    const damage = Math.min(wizard.hp, mitigated)
     wizard.hp -= damage
     if (state.rival && shot.ownerId === state.rival.id) {
       state.rival.magic = Math.min(state.rival.maxMagic, state.rival.magic + shot.magicGainOnHit)
@@ -205,8 +216,17 @@ function advanceShot(state: WorldCombatContext, shot: ProjectileEntity, dt: numb
     if (state.rival && victim === state.rival && blockRivalHit(state, state.rival, shot.position, shot)) return shot.ownerId === state.rival.id
     hitTarget(state, shot, victim)
     if (shot.kind === 'ignis_bolt') {
-      applyElementalStatus(victim, 'burning', 3)
-      tryTriggerSpellReaction({ spellId: 'ignis', primaryTarget: victim, allTargets: state.combatTargets, walls: state.projectileWalls, events: state.combatEvents })
+      const targetDefense = victim === state.rival ? state.rival.defense : victim === state.boss ? state.boss.defense : 0
+      applyElementalStatus(victim, 'burning', shot.burnDurationSec ?? 3)
+      tryTriggerSpellReaction({
+        spellId: 'ignis',
+        primaryTarget: victim,
+        allTargets: state.combatTargets,
+        walls: state.projectileWalls,
+        events: state.combatEvents,
+        attackStat: state.wizard.computedStats.attack,
+        targetDefense,
+      })
     }
   } else {
     state.combatEvents.push({ type: 'wall_impact', position: shot.position })
@@ -308,9 +328,14 @@ export function updateCombat(dt: number, state: WorldCombatContext, input: Playe
     const event = state.combatEvents[i]
     if (event.grantsCharge === false && (event.type === 'parry' || event.type === 'elemental_reaction')) continue
     if (event.type === 'parry') state.recordQuestEvent?.({ type: 'parry_landed' })
-    if (event.type === 'guard_break' && event.playerGuardBreak) state.recordQuestEvent?.({ type: 'guard_break_landed' })
+    if (event.type === 'guard_break' && event.playerGuardBreak) {
+      state.recordQuestEvent?.({ type: 'guard_break_landed' })
+      state.recordComboTrialEvent?.({ type: 'guard_break' })
+    }
     if (event.type === 'elemental_reaction' && event.reaction) {
       state.recordQuestEvent?.({ type: 'elemental_reaction_triggered', reaction: event.reaction })
+      state.recordComboTrialEvent?.({ type: 'elemental_reaction', reaction: event.reaction })
+      state.recordDamageDealt?.(0, event.reaction)
     }
     if (event.type === 'elemental_reaction') addSpecialCharge(state.wizard, SPECIAL_GAIN.elementalReaction)
     if ((event.type === 'parry' || event.type === 'guard_break') && event.grantsCharge !== false)
@@ -335,10 +360,15 @@ function stepCombat(dt: number, state: WorldCombatContext, input: PlayerInputFra
   const shattered = updateWizardShield(wizard, state.activeInteraction || wizard.dashTimer > 0 ? { ...input, shieldHeld: false } : input, dt)
   for (let i = 0; i < wizard.spellCooldowns.length; i++) wizard.spellCooldowns[i] = Math.max(0, wizard.spellCooldowns[i] - dt)
   if (shattered) state.combatEvents.push({ type: 'shield_shatter', position: { ...wizard.position } })
-  else if (!wizard.shieldActive) restoreMagic(wizard, wizard.magicRegenPerSec * dt)
+  else if (!wizard.shieldActive) {
+    const studyMultiplier = (state.studyFocusRemaining ?? 0) > 0 ? 1.12 : 1
+    restoreMagic(wizard, (wizard.magicRegenPerSec * studyMultiplier + (state.comboTrialActive ? 25 : 0)) * dt)
+  }
   wizard.primaryCooldownRemaining = Math.max(0, wizard.primaryCooldownRemaining - dt)
   const stunned = isGuardBroken(wizard)
+  wizard.phoenixAegisRemaining = Math.max(0, wizard.phoenixAegisRemaining - dt)
   updateStabilityState(wizard, dt)
+  updatePendingMeteorStrikes(dt, state)
   for (const target of state.combatTargets) {
     if (target.hp > 0) updateStabilityState(target, dt)
   }
@@ -398,10 +428,11 @@ function stepCombat(dt: number, state: WorldCombatContext, input: PlayerInputFra
   for (let i = 0; i < 4; i++) {
     if (stunned || usedUltimate || !input.spellJustPressed[i] || wizard.spellCooldowns[i] > 1e-9) continue
     const id = wizard.equippedSpells[i]
-    if (!consumeMagic(wizard, SPELLS[id].magicCost)) continue
+    const effective = computeEffectiveSpellStats(id, state.spellMastery?.[id] ?? 1)
+    if (!consumeMagic(wizard, effective.effectiveMagicCost)) continue
     wizard.shieldActive = false
     wizard.parryWindowRemaining = 0
-    wizard.spellCooldowns[i] = SPELLS[id].cooldownSec
+    wizard.spellCooldowns[i] = effective.effectiveCooldownSec
     castSpell(state, id, aim.direction)
     if (state.beamClash?.active) return
   }
@@ -431,14 +462,20 @@ function castSpell(state: WorldCombatContext, id: SpellId, dir: Vector2D) {
   const { wizard } = state
   const position = { ...wizard.position }
   const angle = Math.atan2(dir.y, dir.x)
-  const spell = SPELLS[id]
+  const effective = computeEffectiveSpellStats(id, state.spellMastery?.[id] ?? 1)
+  const spell = {
+    ...SPELLS[id],
+    damage: effective.effectiveDamage,
+    stabilityDamage: effective.effectiveStabilityDamage + (id === 'fulmen' && effective.hasMaxMasteryPerk ? 6 : 0),
+  }
   state.combatEvents.push({ type: 'spell_cast', position, spell: id, angle })
   if (id === 'ignis') {
     const offset = wizard.radius + 10
     state.projectiles.push({ id: `ignis-${state.nextProjectileId++}`, ownerId: wizard.id, kind: 'ignis_bolt',
       position: { x: position.x + dir.x * offset, y: position.y + dir.y * offset },
       velocity: { x: dir.x * 540, y: dir.y * 540 }, radius: 10, remainingLife: 1.6,
-      damage: spell.damage, stabilityDamage: spell.stabilityDamage, magicGainOnHit: 0 })
+      damage: spell.damage, stabilityDamage: spell.stabilityDamage, magicGainOnHit: 0,
+      burnDurationSec: effective.hasMaxMasteryPerk ? 4.5 : 3 })
     return
   }
   if (id === 'herbivicus' || id === 'aqua') {
@@ -458,11 +495,20 @@ function castSpell(state: WorldCombatContext, id: SpellId, dir: Vector2D) {
       if (t.roomId !== state.currentRoomId || t.hp <= 0 || Math.hypot(t.position.x - center.x, t.position.y - center.y) > radius + t.radius) continue
       if (spellBlockedByRival(state, t, id)) continue
       hitTarget(state, { ...spell, position: { ...t.position }, ownerId: wizard.id, magicGainOnHit: 0 }, t)
-      applyElementalStatus(t, vines ? 'rooted' : 'soaked', vines ? 4 : 4.5)
+      applyElementalStatus(t, vines ? 'rooted' : 'soaked', (vines ? 4 : 4.5) + (effective.hasMaxMasteryPerk ? 1 : 0))
     }
     return
   }
-  let range = id === 'fulmen' ? 560 : id === 'glacius' ? 175 : 215
+  let range =
+    id === 'fulmen'
+      ? 560
+      : id === 'glacius'
+        ? Math.round(175 * (effective.hasMaxMasteryPerk ? 1.15 : 1))
+        : id === 'accio'
+          ? 290
+          : id === 'ventus'
+            ? 230
+            : 215
   if (id === 'fulmen') {
     const rival = state.combatTargets.find(t => t.roomId === state.currentRoomId && t.hp > 0 && !isTargetStunned(t)
       && t.telegraphBeamTimer > 0 && shouldTriggerBeamClash(position, dir, t.position, t.beamAim, state.projectileWalls, t === state.boss ? 640 : 580))
@@ -493,11 +539,44 @@ function castSpell(state: WorldCombatContext, id: SpellId, dir: Vector2D) {
     } else if (distance > range || forward < distance * Math.cos((id === 'glacius' ? 42 : 36) * Math.PI / 180)) continue
     if (spellBlockedByRival(state, target, id)) continue
     const wasGuardBroken = isGuardBroken(target)
+    const targetDefense = target === state.rival ? state.rival.defense : target === state.boss ? state.boss.defense : 0
     hitTarget(state, { ...spell, position: { ...target.position }, ownerId: wizard.id, magicGainOnHit: 0 }, target)
-    if (id === 'glacius') applyElementalStatus(target, 'chilled', 3.5)
+    if (id === 'glacius') {
+      const reacted = tryTriggerSpellReaction({
+        spellId: 'glacius',
+        primaryTarget: target,
+        allTargets: state.combatTargets,
+        walls: state.projectileWalls,
+        events: state.combatEvents,
+        wasGuardBroken,
+        attackStat: wizard.computedStats.attack,
+        targetDefense,
+      })
+      if (!reacted) applyElementalStatus(target, 'chilled', 3.5)
+    }
+    if (id === 'accio') {
+      applyElementalStatus(target, 'levitated', 2.5)
+      if (distance > 0) target.knockbackVelocity = { x: -340 * dx / distance, y: -340 * dy / distance }
+      if (effective.hasMaxMasteryPerk) restoreMagic(wizard, 6)
+    }
+    if (id === 'ventus') {
+      const pushSpeed = 260 * (effective.hasMaxMasteryPerk ? 1.2 : 1)
+      if (distance > 0) target.knockbackVelocity = { x: pushSpeed * dx / distance, y: pushSpeed * dy / distance }
+      if (!target.statuses.burning) applyElementalStatus(target, 'soaked', 3.5)
+    }
     if (id === 'depulso' && distance > 0) target.knockbackVelocity = { x: 480 * dx / distance, y: 480 * dy / distance }
-    if (id === 'depulso' || id === 'fulmen') {
-      tryTriggerSpellReaction({ spellId: id, primaryTarget: target, allTargets: state.combatTargets, walls: state.projectileWalls, events: state.combatEvents, wasGuardBroken })
+    if (id === 'depulso' || id === 'fulmen' || id === 'ventus') {
+      tryTriggerSpellReaction({
+        spellId: id,
+        primaryTarget: target,
+        allTargets: state.combatTargets,
+        walls: state.projectileWalls,
+        events: state.combatEvents,
+        wasGuardBroken,
+        attackStat: wizard.computedStats.attack,
+        targetDefense,
+        reactionBonusMultiplier: id === 'depulso' && effective.hasMaxMasteryPerk ? 1.25 : 1,
+      })
     }
   }
 }

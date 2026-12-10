@@ -20,7 +20,7 @@ export function createRivalDuelist(profile: DuelistDifficultyProfile, spawnPos: 
     velocity: { x: 0, y: 0 }, facingAngle: 0, radius: 18, hp: profile.maxHp, maxHp: profile.maxHp,
     attack: profile.attack, defense: profile.defense, magic: profile.maxMagic, maxMagic: profile.maxMagic, magicRegenPerSec: 4,
     shieldActive: false, parryWindowRemaining: 0, shieldHoldTimer: 0, shieldLockoutTimer: 0, reactionCooldownRemaining: 0,
-    primaryCooldownRemaining: 0, spellCooldowns: { ignis: 0, glacius: 0, depulso: 0, fulmen: 0, herbivicus: 0, aqua: 0 },
+    primaryCooldownRemaining: 0, spellCooldowns: { ignis: 0, glacius: 0, depulso: 0, fulmen: 0, ventus: 0, accio: 0, herbivicus: 0, aqua: 0 },
     strafeSign: 1, strafeTimer: 1.8, parryCredit: 1 - profile.parryChance, aiIntentLabel: 'spacing' }
 }
 

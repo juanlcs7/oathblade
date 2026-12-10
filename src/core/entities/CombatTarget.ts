@@ -5,7 +5,7 @@ import type { RoomId } from '../world/RoomTypes'
 
 import { createStability, type StabilityState } from '../combat/StabilitySystem'
 
-export type ElementalStatusKind = 'burning' | 'chilled' | 'soaked' | 'rooted' | 'levitated' | 'shield_sealed' | 'paralyzed' | 'stunned'
+export type ElementalStatusKind = 'burning' | 'chilled' | 'soaked' | 'rooted' | 'levitated' | 'shield_sealed' | 'paralyzed' | 'stunned' | 'crystallized'
 export interface CombatTargetState extends StabilityState {
   isMirrorOathTrial?: boolean
   mirrorOathProgress?: { parryHitsLanded: number; reactionHitsLanded: number }
@@ -32,6 +32,10 @@ export interface CombatTargetState extends StabilityState {
 export function damageCombatTarget(target: CombatTargetState, damage: number, playerOwned: boolean,
   source: MirrorOathDamageSource = 'direct_attack', events?: CombatVisualEvent[]): number {
   if (target.hp <= 0 || !Number.isFinite(damage) || damage <= 0) return 0
+  if (target.statuses.crystallized && target.statuses.crystallized > 0 && !target.isMirrorOathTrial) {
+    delete target.statuses.crystallized
+    damage = Math.round(damage * 1.2)
+  }
   if (target.isMirrorOathTrial) {
     damage = applyMirrorOathDamageRule({ rawDamage: damage, source })
     if (playerOwned && target.mirrorOathProgress) {

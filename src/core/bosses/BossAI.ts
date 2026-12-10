@@ -25,7 +25,9 @@ export function createFirstBoss(): BossEntityState {
 function damageWizard(state: WorldCombatContext, base: number, stability: number, burning = false) {
   const w = state.wizard
   if (w.invulnerableTimer > 0 || w.hp <= 0) return
-  const amount = Math.min(w.hp, wizardIncomingDamage(base, false, w.computedStats).finalDamage)
+  const raw = wizardIncomingDamage(base, false, w.computedStats).finalDamage
+  const mitigated = w.phoenixAegisRemaining > 0 ? Math.max(1, Math.round(raw * 0.6)) : raw
+  const amount = Math.min(w.hp, mitigated)
   w.hp -= amount
   if (burning) w.statuses.burning = 3
   state.combatEvents.push({ type: 'hit', position: { ...w.position }, amount, grantsCharge: false })

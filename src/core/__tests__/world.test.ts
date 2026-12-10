@@ -13,11 +13,25 @@ describe('Alas do castelo', () => {
     const courtyard = CASTLE_ROOMS.central_courtyard
     const exits = courtyard.portals.map(portal => [portal.id, portal.targetRoomId])
     expect(Object.fromEntries(exits)).toEqual({
-      north: 'dueling_club', east: 'wand_workshop', west: 'library', southeast: 'secret_chamber', southwest: 'boss_sanctum',
+      north: 'dueling_club', northeast: 'great_hall', northwest: 'grand_staircase',
+      east: 'wand_workshop', west: 'library', south: 'castle_grounds', southeast: 'secret_chamber', southwest: 'boss_sanctum',
     })
+    const outdoorSubRooms = new Set(['black_lake_bridge', 'herbology_greenhouse'])
+    const staircaseSubRooms = new Set(['charms_classroom', 'potions_dungeon', 'dormitory_ignisval', 'dormitory_aethelgard'])
     for (const room of rooms) {
       for (const portal of room.portals) expect(CASTLE_ROOMS[portal.targetRoomId]?.name).toBe(portal.label)
-      if (room !== courtyard) expect(room.portals.some(portal => portal.targetRoomId === courtyard.id)).toBe(true)
+      if (room !== courtyard) {
+        const expectedReturn = outdoorSubRooms.has(room.id)
+          ? 'castle_grounds'
+          : staircaseSubRooms.has(room.id)
+            ? 'grand_staircase'
+            : room.id === 'dormitory_viperion'
+              ? 'potions_dungeon'
+              : room.id === 'dormitory_terravale'
+                ? 'great_hall'
+                : courtyard.id
+        expect(room.portals.some(portal => portal.targetRoomId === expectedReturn)).toBe(true)
+      }
     }
   })
 

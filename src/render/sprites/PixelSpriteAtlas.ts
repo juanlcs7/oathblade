@@ -1,3 +1,10 @@
+import {
+  ACADEMY_HOUSES,
+  createDefaultWizardAppearance,
+  getHairColorHex,
+  getSkinToneHex,
+  type WizardAppearance,
+} from '../../core/character/HouseSystem'
 import type { WizardAnimState } from './WizardAnimator'
 
 export const WIZARD_SPRITE_WIDTH = 20
@@ -365,18 +372,93 @@ function renderMatrixToCanvas(matrix: SpriteMatrix, resolveColor: (token: string
   return canvas
 }
 
+const DEFAULT_APPEARANCE = createDefaultWizardAppearance()
+
+function drawHairStyleOverlay(
+  ctx: CanvasRenderingContext2D,
+  appearance: WizardAppearance,
+  hairColor: string,
+  outlineColor: string,
+  accentColor: string,
+): void {
+  ctx.fillStyle = hairColor
+  switch (appearance.hairStyleId) {
+    case 'short_messy':
+      ctx.fillRect(4, 7, 2, 1)
+      ctx.fillRect(13, 7, 2, 1)
+      break
+    case 'side_part':
+      ctx.fillRect(5, 7, 8, 1)
+      ctx.fillRect(12, 8, 2, 2)
+      break
+    case 'long_flowing':
+      ctx.fillStyle = outlineColor
+      ctx.fillRect(2, 8, 1, 7)
+      ctx.fillStyle = hairColor
+      ctx.fillRect(3, 8, 2, 7)
+      ctx.fillRect(4, 10, 1, 5)
+      break
+    case 'tied_bun':
+      ctx.fillStyle = outlineColor
+      ctx.fillRect(1, 7, 3, 4)
+      ctx.fillStyle = hairColor
+      ctx.fillRect(2, 8, 2, 2)
+      ctx.fillStyle = accentColor
+      ctx.fillRect(3, 8, 1, 2)
+      break
+  }
+}
+
+function drawHouseScarfOverlay(
+  ctx: CanvasRenderingContext2D,
+  primaryColor: string,
+  secondaryColor: string,
+): void {
+  // Cachecol escolar no pescoço/gola (linhas 11-12) e ponta pendente (linhas 13-15)
+  ctx.fillStyle = primaryColor
+  ctx.fillRect(6, 11, 8, 2)
+  ctx.fillStyle = secondaryColor
+  ctx.fillRect(7, 11, 2, 2)
+  ctx.fillRect(11, 11, 2, 2)
+  // Ponta do cachecol sobre o peito
+  ctx.fillStyle = primaryColor
+  ctx.fillRect(7, 13, 3, 3)
+  ctx.fillStyle = secondaryColor
+  ctx.fillRect(7, 14, 3, 1)
+}
+
 export function getWizardSpriteFrame(
   state: WizardAnimState,
   frameIndex: number,
   primaryColor: string,
+  appearance: WizardAppearance = DEFAULT_APPEARANCE,
 ): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null
   const { matrix, safeIndex } = resolveMatrix(state, frameIndex)
-  const key = `${state}_${safeIndex}_${primaryColor}`
+  const key = `${state}_${safeIndex}_${primaryColor}_${appearance.skinToneId}_${appearance.hairStyleId}_${appearance.hairColorId}_${appearance.houseId}`
   const cached = spriteCache.get(key)
   if (cached) return cached
-  const canvas = renderMatrixToCanvas(matrix, token => (token === 'C' ? primaryColor : STATIC_PALETTE[token] ?? null))
-  if (canvas) spriteCache.set(key, canvas)
+
+  const skinHex = getSkinToneHex(appearance.skinToneId)
+  const hairHex = getHairColorHex(appearance.hairColorId)
+  const house = ACADEMY_HOUSES[appearance.houseId]
+
+  const canvas = renderMatrixToCanvas(matrix, token => {
+    if (token === 'C') return primaryColor
+    if (token === 'S') return skinHex
+    if (token === 'H') return hairHex
+    if (token === 'G') return house.secondaryColor
+    return STATIC_PALETTE[token] ?? null
+  })
+  if (canvas) {
+    const ctx = canvas.getContext('2d')
+    if (ctx) {
+      ctx.imageSmoothingEnabled = false
+      drawHairStyleOverlay(ctx, appearance, hairHex, STATIC_PALETTE.O, house.secondaryColor)
+      drawHouseScarfOverlay(ctx, house.primaryColor, house.secondaryColor)
+    }
+    spriteCache.set(key, canvas)
+  }
   return canvas
 }
 

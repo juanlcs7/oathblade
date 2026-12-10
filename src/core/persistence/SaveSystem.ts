@@ -1,6 +1,16 @@
 import type { Vector2D } from '../../shared/types'
 import type { RankedLadderState } from '../ai/RankedLadderSystem'
-import type { UltimateId } from '../combat/SpecialSystem'
+import {
+  ACADEMY_HOUSE_IDS,
+  createDefaultWizardAppearance,
+  type AcademyHouseId,
+  type HairColorId,
+  type HairStyleId,
+  type SkinToneId,
+  type WizardAppearance,
+} from '../character/HouseSystem'
+import { COMBO_TRIALS, type ComboTrialId } from '../combat/ComboTrialSystem'
+import type { UltimateId } from '../combat/UltimateSystem'
 import { SPELL_CATALOG, type SpellId } from '../combat/Spells'
 import { recalculateWizardStats } from '../entities/Wizard'
 import type { ResourceWallet } from '../inventory/ResourceTypes'
@@ -9,6 +19,17 @@ import { SIDEQUEST_LIST } from '../quests/QuestCatalog'
 import { createInitialQuestLog } from '../quests/QuestSystem'
 import type { QuestId, QuestProgressState, QuestStatus } from '../quests/QuestTypes'
 import type { SecretTrialState } from '../quests/SecretTrialSystem'
+import {
+  createDefaultGrimoireState,
+  type GrimoireState,
+  type SpellDeckId,
+  type SpellLoadoutTuple,
+} from '../spells/GrimoireSystem'
+import {
+  createInitialSpellMasteryMap,
+  MAX_SPELL_MASTERY_LEVEL,
+  type SpellMasteryMap,
+} from '../spells/SpellMasterySystem'
 import {
   WAND_RARITY_CONFIG,
   WAND_SLOTS,
@@ -22,16 +43,22 @@ import { CASTLE_ROOMS } from '../world/CastleRooms'
 import type { RoomId } from '../world/RoomTypes'
 import type { WorldManager } from '../world/WorldManager'
 
-export const SAVE_SCHEMA_VERSION = 1
+export const CURRENT_SAVE_SCHEMA_VERSION = 2
+export const SAVE_SCHEMA_VERSION = CURRENT_SAVE_SCHEMA_VERSION
 
 export interface SaveSlotData {
   schemaVersion: number
   savedAtIso: string
   currentRoomId: RoomId
   wizardPosition: Vector2D
+  appearance: WizardAppearance
+  claimedHouseWelcomeChest: boolean
   statSources: StatSourceBreakdown
   equippedSpells: [SpellId, SpellId, SpellId, SpellId]
+  grimoire: GrimoireState
   equippedUltimate: UltimateId
+  spellMastery: SpellMasteryMap
+  completedComboTrialIds: ComboTrialId[]
   equippedWand: EquippedWandState
   wandInventory: WandPartInstance[]
   wallet: ResourceWallet
@@ -46,6 +73,8 @@ export interface SaveSlotData {
   }
 }
 
+export type OathbladeSaveData = SaveSlotData
+
 const ATTRIBUTE_KEYS: readonly AttributeKey[] = ['hp', 'attack', 'defense', 'magic', 'critDamage', 'goldGain']
 const WALLET_KEYS: readonly (keyof ResourceWallet)[] = [
   'runes',
@@ -56,7 +85,16 @@ const WALLET_KEYS: readonly (keyof ResourceWallet)[] = [
   'rarePieceShards',
   'epicPieceShards',
 ]
-const ULTIMATE_IDS: readonly UltimateId[] = ['judgment_beam', 'arcane_meteor', 'phoenix_aegis']
+const ULTIMATE_IDS: readonly UltimateId[] = ['astral_beam', 'meteor_shower', 'phoenix_aegis']
+
+function normalizeUltimateId(raw: unknown): UltimateId | null {
+  if (raw === 'judgment_beam') return 'astral_beam'
+  if (raw === 'arcane_meteor') return 'meteor_shower'
+  if (typeof raw === 'string' && ULTIMATE_IDS.includes(raw as UltimateId)) {
+    return raw as UltimateId
+  }
+  return null
+}
 const QUEST_STATUSES: readonly QuestStatus[] = ['in_progress', 'ready_to_claim', 'claimed']
 const PASSIVE_IDS: readonly WandPassiveId[] = [
   'arc_amplification',
@@ -186,15 +224,104 @@ function parseWandPart(raw: unknown, expectedSlot?: WandPartSlot): WandPartInsta
   return part
 }
 
+const SKIN_TONES: readonly SkinToneId[] = ['fair', 'warm', 'olive', 'brown', 'deep']
+const HAIR_STYLES: readonly HairStyleId[] = ['short_messy', 'side_part', 'long_flowing', 'tied_bun']
+const HAIR_COLORS: readonly HairColorId[] = ['black', 'chestnut', 'auburn', 'blonde', 'silver']
+const VALID_COMBO_TRIAL_IDS = new Set<ComboTrialId>(COMBO_TRIALS.map(t => t.id))
+const ALL_SPELL_IDS = Object.keys(SPELL_CATALOG) as SpellId[]
+
+function sanitizeAppearance(raw: unknown): WizardAppearance {
+  const defaults = createDefaultWizardAppearance()
+  if (!isRecord(raw)) return defaults
+  const studentName = typeof raw.studentName === 'string' && raw.studentName.trim() ? raw.studentName.trim() : defaults.studentName
+  const skinToneId = typeof raw.skinToneId === 'string' && SKIN_TONES.includes(raw.skinToneId as SkinToneId)
+    ? (raw.skinToneId as SkinToneId) : defaults.skinToneId
+  const hairStyleId = typeof raw.hairStyleId === 'string' && HAIR_STYLES.includes(raw.hairStyleId as HairStyleId)
+    ? (raw.hairStyleId as HairStyleId) : defaults.hairStyleId
+  const hairColorId = typeof raw.hairColorId === 'string' && HAIR_COLORS.includes(raw.hairColorId as HairColorId)
+    ? (raw.hairColorId as HairColorId) : defaults.hairColorId
+  const houseId = typeof raw.houseId === 'string' && ACADEMY_HOUSE_IDS.includes(raw.houseId as AcademyHouseId)
+    ? (raw.houseId as AcademyHouseId) : defaults.houseId
+  return { studentName, skinToneId, hairStyleId, hairColorId, houseId }
+}
+
+function isValidLoadoutTuple(raw: unknown): raw is SpellLoadoutTuple {
+  return (
+    Array.isArray(raw) &&
+    raw.length === 4 &&
+    raw.every(spell => typeof spell === 'string' && spell in SPELL_CATALOG)
+  )
+}
+
+function sanitizeGrimoire(raw: unknown, fallbackActive: SpellLoadoutTuple): GrimoireState {
+  const defaults = createDefaultGrimoireState()
+  if (!isRecord(raw)) {
+    return {
+      activeDeckId: 'deck_1',
+      decks: {
+        deck_1: [...fallbackActive],
+        deck_2: [...defaults.decks.deck_2],
+      },
+    }
+  }
+  const activeDeckId: SpellDeckId = raw.activeDeckId === 'deck_2' ? 'deck_2' : 'deck_1'
+  const rawDecks = isRecord(raw.decks) ? raw.decks : {}
+  const deck1: SpellLoadoutTuple = isValidLoadoutTuple(rawDecks.deck_1)
+    ? [...rawDecks.deck_1]
+    : activeDeckId === 'deck_1' ? [...fallbackActive] : [...defaults.decks.deck_1]
+  const deck2: SpellLoadoutTuple = isValidLoadoutTuple(rawDecks.deck_2)
+    ? [...rawDecks.deck_2]
+    : activeDeckId === 'deck_2' ? [...fallbackActive] : [...defaults.decks.deck_2]
+  return {
+    activeDeckId,
+    decks: { deck_1: deck1, deck_2: deck2 },
+  }
+}
+
+function sanitizeSpellMastery(raw: unknown): SpellMasteryMap {
+  const mastery = createInitialSpellMasteryMap()
+  if (!isRecord(raw)) return mastery
+  for (const id of ALL_SPELL_IDS) {
+    const val = raw[id]
+    if (isFiniteNumber(val)) {
+      mastery[id] = Math.max(1, Math.min(MAX_SPELL_MASTERY_LEVEL, Math.floor(val)))
+    }
+  }
+  return mastery
+}
+
+function sanitizeCompletedComboTrials(raw: unknown): ComboTrialId[] {
+  if (!Array.isArray(raw)) return []
+  const result: ComboTrialId[] = []
+  for (const item of raw) {
+    if (typeof item === 'string' && VALID_COMBO_TRIAL_IDS.has(item as ComboTrialId)) {
+      const id = item as ComboTrialId
+      if (!result.includes(id)) result.push(id)
+    }
+  }
+  return result
+}
+
 export function serializeWorldToSaveData(world: WorldManager, nowIso: string): SaveSlotData {
   return {
     schemaVersion: SAVE_SCHEMA_VERSION,
     savedAtIso: nowIso,
     currentRoomId: world.currentRoomId,
     wizardPosition: { x: world.wizard.position.x, y: world.wizard.position.y },
+    appearance: { ...world.wizard.appearance },
+    claimedHouseWelcomeChest: world.claimedHouseWelcomeChest,
     statSources: cloneStatSources(world.wizard.statSources),
     equippedSpells: [...world.wizard.equippedSpells],
+    grimoire: {
+      activeDeckId: world.grimoire.activeDeckId,
+      decks: {
+        deck_1: [...world.grimoire.decks.deck_1],
+        deck_2: [...world.grimoire.decks.deck_2],
+      },
+    },
     equippedUltimate: world.wizard.equippedUltimate,
+    spellMastery: { ...world.spellMastery },
+    completedComboTrialIds: [...world.comboTrials.completedTrialIds],
     equippedWand: cloneEquippedWand(world.wizard.equippedWand),
     wandInventory: world.wandInventory.map(cloneWandPart),
     wallet: { ...world.wallet },
@@ -214,21 +341,25 @@ export function serializeWorldToSaveData(world: WorldManager, nowIso: string): S
 }
 
 export function parseAndMigrateSaveData(
-  rawJson: string,
+  rawInput: unknown,
 ): { ok: true; data: SaveSlotData } | { ok: false; error: string } {
-  if (typeof rawJson !== 'string' || !rawJson.trim()) {
-    return { ok: false, error: 'Nenhum conteúdo de save informado.' }
-  }
   let parsed: unknown
-  try {
-    parsed = JSON.parse(rawJson)
-  } catch {
-    return { ok: false, error: 'Arquivo de save corrompido ou JSON inválido.' }
+  if (typeof rawInput === 'string') {
+    if (!rawInput.trim()) {
+      return { ok: false, error: 'Nenhum conteúdo de save informado.' }
+    }
+    try {
+      parsed = JSON.parse(rawInput)
+    } catch {
+      return { ok: false, error: 'Arquivo de save corrompido ou JSON inválido.' }
+    }
+  } else {
+    parsed = rawInput
   }
   if (!isRecord(parsed)) {
     return { ok: false, error: 'Estrutura do save inválida.' }
   }
-  if (parsed.schemaVersion !== SAVE_SCHEMA_VERSION) {
+  if (parsed.schemaVersion !== 1 && parsed.schemaVersion !== SAVE_SCHEMA_VERSION) {
     return {
       ok: false,
       error: `Versão de save não suportada (${String(parsed.schemaVersion ?? 'desconhecida')}).`,
@@ -285,7 +416,8 @@ export function parseAndMigrateSaveData(
   ) {
     return { ok: false, error: 'Conjunto de feitiços equipados inválido.' }
   }
-  if (typeof parsed.equippedUltimate !== 'string' || !ULTIMATE_IDS.includes(parsed.equippedUltimate as UltimateId)) {
+  const equippedUltimate = normalizeUltimateId(parsed.equippedUltimate)
+  if (!equippedUltimate) {
     return { ok: false, error: 'Ultimate equipada inválida.' }
   }
   if (!isRecord(parsed.questLog)) {
@@ -355,6 +487,23 @@ export function parseAndMigrateSaveData(
     discoveredRooms.push(parsed.currentRoomId)
   }
 
+  const isV1 = parsed.schemaVersion === 1
+  const equippedSpellsTuple = [...(parsed.equippedSpells as [SpellId, SpellId, SpellId, SpellId])] as SpellLoadoutTuple
+  const appearance = isV1 ? createDefaultWizardAppearance() : sanitizeAppearance(parsed.appearance)
+  const claimedHouseWelcomeChest = isV1 ? false : parsed.claimedHouseWelcomeChest === true
+  const grimoire = isV1
+    ? {
+        activeDeckId: 'deck_1' as SpellDeckId,
+        decks: {
+          deck_1: [...equippedSpellsTuple] as SpellLoadoutTuple,
+          deck_2: [...createDefaultGrimoireState().decks.deck_2] as SpellLoadoutTuple,
+        },
+      }
+    : sanitizeGrimoire(parsed.grimoire, equippedSpellsTuple)
+  const spellMastery = isV1 ? createInitialSpellMasteryMap() : sanitizeSpellMastery(parsed.spellMastery)
+  const completedComboTrialIds = isV1 ? [] : sanitizeCompletedComboTrials(parsed.completedComboTrialIds)
+  const activeEquippedSpells = [...grimoire.decks[grimoire.activeDeckId]] as SpellLoadoutTuple
+
   return {
     ok: true,
     data: {
@@ -362,9 +511,14 @@ export function parseAndMigrateSaveData(
       savedAtIso: typeof parsed.savedAtIso === 'string' ? parsed.savedAtIso : new Date(0).toISOString(),
       currentRoomId: parsed.currentRoomId,
       wizardPosition: { x: parsed.wizardPosition.x, y: parsed.wizardPosition.y },
+      appearance,
+      claimedHouseWelcomeChest,
       statSources: { trainingLevels, wandBonuses, questBonuses },
-      equippedSpells: [...(parsed.equippedSpells as [SpellId, SpellId, SpellId, SpellId])],
-      equippedUltimate: parsed.equippedUltimate as UltimateId,
+      equippedSpells: activeEquippedSpells,
+      grimoire,
+      equippedUltimate,
+      spellMastery,
+      completedComboTrialIds,
       equippedWand: { wood, core, grip, tip },
       wandInventory,
       wallet,
@@ -398,9 +552,23 @@ export function parseAndMigrateSaveData(
 
 export function hydrateWorldFromSaveData(world: WorldManager, saveData: SaveSlotData): void {
   const { wizard } = world
+  world.applyCharacterProfile(saveData.appearance)
+  world.claimedHouseWelcomeChest = saveData.claimedHouseWelcomeChest
+  world.houseBlessingRemaining = 0
   wizard.statSources = cloneStatSources(saveData.statSources)
-  wizard.equippedSpells = [...saveData.equippedSpells]
+  world.grimoire.activeDeckId = saveData.grimoire.activeDeckId
+  world.grimoire.decks.deck_1 = [...saveData.grimoire.decks.deck_1]
+  world.grimoire.decks.deck_2 = [...saveData.grimoire.decks.deck_2]
+  wizard.equippedSpells = [...world.grimoire.decks[world.grimoire.activeDeckId]]
   wizard.equippedUltimate = saveData.equippedUltimate
+  for (const id of ALL_SPELL_IDS) {
+    world.spellMastery[id] = saveData.spellMastery[id] ?? 1
+  }
+  world.comboTrials.activeTrialId = null
+  world.comboTrials.completedStepKeys = []
+  world.comboTrials.distinctReactionsInRun = []
+  world.comboTrials.elapsedSec = 0
+  world.comboTrials.completedTrialIds = [...saveData.completedComboTrialIds]
   wizard.equippedWand = cloneEquippedWand(saveData.equippedWand)
   world.wandInventory.splice(0, world.wandInventory.length, ...saveData.wandInventory.map(cloneWandPart))
   Object.assign(world.wallet, saveData.wallet)
@@ -440,6 +608,7 @@ export function hydrateWorldFromSaveData(world: WorldManager, saveData: SaveSlot
   wizard.parryWindowRemaining = 0
   wizard.shieldLockoutTimer = 0
   wizard.shieldActive = false
+  wizard.phoenixAegisRemaining = 0
   wizard.specialCharge = 0
   wizard.spellCooldowns = [0, 0, 0, 0]
 

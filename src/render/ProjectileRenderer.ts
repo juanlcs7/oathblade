@@ -1,6 +1,7 @@
 import type { CombatVisualEvent, ProjectileEntity } from '../core/combat/Projectile'
 
 import type { BeamClashState } from '../core/combat/BeamClashSystem'
+import type { PendingMeteorStrike } from '../core/combat/UltimateSystem'
 import type { Vector2D } from '../shared/types'
 
 function beam(ctx: CanvasRenderingContext2D, start: Vector2D, end: Vector2D, color: string, width: number) {
@@ -30,9 +31,43 @@ export class ProjectileRenderer {
 
   clear(): void { this.bursts.length = 0 }
 
-  draw(ctx: CanvasRenderingContext2D, shots: ProjectileEntity[], events: CombatVisualEvent[], now: number, clash: BeamClashState | null, wizard: WizardState) {
+  draw(
+    ctx: CanvasRenderingContext2D,
+    shots: ProjectileEntity[],
+    events: CombatVisualEvent[],
+    now: number,
+    clash: BeamClashState | null,
+    wizard: WizardState,
+    pendingMeteors: readonly PendingMeteorStrike[] = [],
+  ) {
     for (const event of events) this.bursts.push({ event, startedAt: now })
     ctx.save()
+    for (const meteor of pendingMeteors) {
+      const progress = 1 - Math.max(0, meteor.delayRemaining) / Math.max(0.01, meteor.totalDelay)
+      ctx.save()
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.16)'
+      ctx.strokeStyle = '#fb923c'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.arc(meteor.x, meteor.y, meteor.radius, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.stroke()
+      ctx.strokeStyle = '#fde047'
+      ctx.beginPath()
+      ctx.arc(meteor.x, meteor.y, Math.max(8, meteor.radius * (1 - progress * 0.85)), 0, Math.PI * 2)
+      ctx.stroke()
+      // Núcleo ígneo em queda
+      const dropY = meteor.y - (1 - progress) * 90
+      ctx.fillStyle = '#fb923c'
+      ctx.beginPath()
+      ctx.arc(meteor.x, dropY, 10, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#fef08a'
+      ctx.beginPath()
+      ctx.arc(meteor.x, dropY, 5, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.restore()
+    }
     if (clash?.active) {
       const { wizardOrigin: a, opponentOrigin: b, progress } = clash
       const center = { x: a.x + (b.x - a.x) * progress, y: a.y + (b.y - a.y) * progress }
@@ -71,7 +106,12 @@ export class ProjectileRenderer {
       ctx.restore()
     }
     this.bursts = this.bursts.filter(({ event, startedAt }) =>
-      now - startedAt < (event.type === 'elemental_reaction' ? 900 : event.type === 'fast_travel' ? 650 : event.type === 'beam_fire' ? 160 : 210))
+      now - startedAt < (
+        event.type === 'elemental_reaction' ? 900 :
+        event.type === 'fast_travel' ? 650 :
+        event.type === 'meteor_impact' || event.type === 'phoenix_wave' ? 460 :
+        event.type === 'beam_fire' ? 160 : 210
+      ))
     for (const { event, startedAt } of this.bursts) {
       if (event.type === 'fast_travel') {
         const phase = (now - startedAt) / 650
@@ -101,17 +141,68 @@ export class ProjectileRenderer {
         ctx.restore()
         continue
       }
+      if (event.type === 'meteor_impact') {
+        const phase = (now - startedAt) / 460
+        const r = event.radius ?? 85
+        ctx.save()
+        ctx.translate(event.position.x, event.position.y)
+        ctx.globalAlpha = 1 - phase
+        ctx.fillStyle = 'rgba(251, 146, 60, 0.34)'
+        ctx.beginPath()
+        ctx.arc(0, 0, r * (0.45 + 0.55 * phase), 0, Math.PI * 2)
+        ctx.fill()
+        ctx.strokeStyle = '#fde047'
+        ctx.lineWidth = 5 * (1 - phase)
+        ctx.beginPath()
+        ctx.arc(0, 0, r * (0.55 + 0.55 * phase), 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.restore()
+        continue
+      }
+      if (event.type === 'phoenix_wave') {
+        const phase = (now - startedAt) / 460
+        const r = event.radius ?? 175
+        ctx.save()
+        ctx.translate(event.position.x, event.position.y)
+        ctx.globalAlpha = 1 - phase
+        ctx.strokeStyle = '#fbbf24'
+        ctx.lineWidth = 6 * (1 - phase)
+        ctx.beginPath()
+        ctx.arc(0, 0, 18 + (r - 18) * phase, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.strokeStyle = '#fef08a'
+        ctx.lineWidth = 3 * (1 - phase)
+        ctx.beginPath()
+        ctx.arc(0, 0, 10 + (r * 0.72) * phase, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.restore()
+        continue
+      }
       if (event.type === 'elemental_reaction' && event.reaction) {
         const phase = (now - startedAt) / 900
-        const color = { shatter: '#9be7ff', ballistic_impact: '#fff8dd', blazing_pyre: '#ff974c', overload: '#ca9aff' }[event.reaction]
+        const color = {
+          shatter: '#9be7ff',
+          ballistic_impact: '#fff8dd',
+          blazing_pyre: '#ff974c',
+          overload: '#ca9aff',
+          scalding_steam: '#e2e8f0',
+          crystalline_prison: '#67e8f9',
+        }[event.reaction]
         ctx.save()
         ctx.translate(event.position.x, event.position.y)
         ctx.globalAlpha = 1 - phase
         ctx.strokeStyle = color
-        ctx.lineWidth = 2
+        ctx.lineWidth = 2.5
         ctx.beginPath()
         ctx.arc(0, 0, 8 + (event.radius ?? 72) * phase, 0, Math.PI * 2)
         ctx.stroke()
+        if (event.reaction === 'scalding_steam' || event.reaction === 'crystalline_prison') {
+          ctx.strokeStyle = event.reaction === 'scalding_steam' ? '#38bdf8' : '#a855f7'
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.arc(0, 0, 4 + (event.radius ?? 72) * 0.65 * phase, 0, Math.PI * 2)
+          ctx.stroke()
+        }
         ctx.restore()
         continue
       }

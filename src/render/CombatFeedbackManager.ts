@@ -70,10 +70,24 @@ export class CombatFeedbackManager {
           if (event.type === 'parry') this.add(pos, 'PARRY! +15 Magia', '#38bdf8', 15, now)
           else this.add(pos, 'QUEBRA DE GUARDA!', '#f97316', 15, now)
           break
-        case 'elemental_reaction':
+        case 'elemental_reaction': {
           impulse = Math.max(impulse, 0.48)
           pause = Math.max(pause, 40)
-          this.add(pos, event.label ?? 'REAÇÃO!', '#ddd6fe', 15, now)
+          const color =
+            event.reaction === 'scalding_steam'
+              ? '#bae6fd'
+              : event.reaction === 'crystalline_prison'
+                ? '#c084fc'
+                : '#ddd6fe'
+          this.add(pos, event.label ?? 'REAÇÃO!', color, 15, now)
+          break
+        }
+        case 'meteor_impact':
+          impulse = Math.max(impulse, 0.42)
+          break
+        case 'phoenix_wave':
+          impulse = Math.max(impulse, 0.5)
+          this.add(pos, 'ÉGIDE DA FÊNIX!', '#fde047', 16, now)
           break
         case 'ultimate_beam':
         case 'clash_burst':

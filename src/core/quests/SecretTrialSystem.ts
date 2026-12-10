@@ -33,7 +33,7 @@ export function createMirrorOathOpponent(spawnPos: Vector2D): RivalDuelistState 
     preferredRangeMin: 160, preferredRangeMax: 270, coinReward: 120,
   }, spawnPos), roomId: 'secret_chamber', isMirrorOathTrial: true,
     strafeSign: -1, primaryCooldownRemaining: 1,
-    spellCooldowns: { ignis: 1, glacius: 1, depulso: 1, fulmen: 1, herbivicus: 1, aqua: 1 } }
+    spellCooldowns: { ignis: 1, glacius: 1, depulso: 1, fulmen: 1, ventus: 1, accio: 1, herbivicus: 1, aqua: 1 } }
 }
 
 export function grantSecretTrialExclusiveReward({ trialState, wizard, wallet, wandInventory }: {

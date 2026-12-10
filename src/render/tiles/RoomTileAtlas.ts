@@ -168,6 +168,233 @@ export function getRoomFloorTile(roomId: RoomId, variant: 0 | 1): HTMLCanvasElem
       }
       break
     }
+    case 'meadow_grass': {
+      ctx.fillStyle = theme.floorAltColor
+      px(ctx, 1, 2, 3, 2)
+      px(ctx, 7, 1, 2, 3)
+      px(ctx, 12, 4, 3, 2)
+      px(ctx, 3, 9, 4, 2)
+      px(ctx, 10, 11, 3, 2)
+      px(ctx, 6, 13, 2, 2)
+
+      ctx.fillStyle = theme.floorGroutColor
+      px(ctx, 2, 5, 1, 2)
+      px(ctx, 9, 6, 1, 2)
+      px(ctx, 14, 10, 1, 2)
+      px(ctx, 4, 14, 1, 2)
+
+      if (variant === 1) {
+        // Pequenas flores silvestres
+        ctx.fillStyle = '#fde047'
+        px(ctx, 3, 4, 1, 1)
+        px(ctx, 11, 12, 1, 1)
+        ctx.fillStyle = theme.floorAccentColor
+        px(ctx, 12, 3, 1, 1)
+        px(ctx, 7, 9, 1, 1)
+        ctx.fillStyle = '#f8fafc'
+        px(ctx, 8, 9, 1, 1)
+      }
+      break
+    }
+    case 'lake_bridge': {
+      ctx.fillStyle = theme.floorAltColor
+      px(ctx, 1, 1, 6, 6)
+      px(ctx, 9, 1, 6, 6)
+      px(ctx, 1, 9, 6, 6)
+      px(ctx, 9, 9, 6, 6)
+
+      ctx.fillStyle = theme.floorGroutColor
+      px(ctx, 0, 0, 16, 1)
+      px(ctx, 0, 8, 16, 1)
+      px(ctx, 0, 0, 1, 16)
+      px(ctx, 8, 0, 1, 16)
+
+      if (variant === 1) {
+        ctx.fillStyle = theme.floorGroutColor
+        px(ctx, 3, 3, 2, 1)
+        px(ctx, 11, 12, 2, 1)
+        ctx.fillStyle = '#2d475e'
+        px(ctx, 2, 11, 2, 1)
+      }
+      break
+    }
+    case 'greenhouse_soil': {
+      ctx.fillStyle = theme.floorAltColor
+      px(ctx, 1, 1, 14, 6)
+      px(ctx, 1, 9, 14, 6)
+
+      ctx.fillStyle = theme.floorGroutColor
+      px(ctx, 0, 0, 16, 1)
+      px(ctx, 0, 8, 16, 1)
+      px(ctx, 7, 0, 1, 8)
+      px(ctx, 12, 8, 1, 8)
+
+      if (variant === 1) {
+        ctx.fillStyle = theme.floorAccentColor
+        px(ctx, 3, 3, 1, 1)
+        px(ctx, 4, 4, 1, 1)
+        ctx.fillStyle = '#3f2f24'
+        px(ctx, 10, 11, 2, 2)
+      }
+      break
+    }
+    case 'great_hall_flagstone': {
+      ctx.fillStyle = theme.floorAltColor
+      px(ctx, 1, 1, 14, 6)
+      px(ctx, 1, 9, 6, 6)
+      px(ctx, 9, 9, 6, 6)
+
+      ctx.fillStyle = theme.floorGroutColor
+      px(ctx, 0, 0, 16, 1)
+      px(ctx, 0, 8, 16, 1)
+      px(ctx, 0, 0, 1, 16)
+      px(ctx, 8, 8, 1, 8)
+
+      if (variant === 1) {
+        ctx.fillStyle = theme.floorAccentColor
+        ctx.globalAlpha = 0.35
+        px(ctx, 7, 3, 2, 2)
+        ctx.globalAlpha = 1
+      }
+      break
+    }
+    case 'staircase_marble': {
+      ctx.fillStyle = theme.floorAltColor
+      px(ctx, 0, 0, 8, 8)
+      px(ctx, 8, 8, 8, 8)
+
+      ctx.fillStyle = theme.floorGroutColor
+      px(ctx, 0, 0, 16, 1)
+      px(ctx, 0, 8, 16, 1)
+      px(ctx, 8, 0, 1, 16)
+
+      if (variant === 1) {
+        ctx.fillStyle = theme.floorAccentColor
+        ctx.globalAlpha = 0.28
+        px(ctx, 2, 2, 3, 1)
+        px(ctx, 11, 11, 3, 1)
+        ctx.globalAlpha = 1
+      }
+      break
+    }
+    case 'classroom_parquet': {
+      ctx.fillStyle = theme.floorAltColor
+      px(ctx, 0, 0, 8, 4)
+      px(ctx, 8, 4, 8, 4)
+      px(ctx, 0, 8, 8, 4)
+      px(ctx, 8, 12, 8, 4)
+
+      ctx.fillStyle = theme.floorGroutColor
+      px(ctx, 0, 0, 16, 1)
+      px(ctx, 0, 4, 16, 1)
+      px(ctx, 0, 8, 16, 1)
+      px(ctx, 0, 12, 16, 1)
+      px(ctx, 8, 0, 1, 16)
+
+      if (variant === 1) {
+        ctx.fillStyle = theme.floorAccentColor
+        ctx.globalAlpha = 0.25
+        px(ctx, 3, 2, 2, 1)
+        px(ctx, 11, 10, 2, 1)
+        ctx.globalAlpha = 1
+      }
+      break
+    }
+    case 'dungeon_cobble': {
+      ctx.fillStyle = theme.floorAltColor
+      px(ctx, 1, 1, 5, 5)
+      px(ctx, 8, 1, 7, 5)
+      px(ctx, 1, 8, 7, 7)
+      px(ctx, 10, 8, 5, 7)
+
+      ctx.fillStyle = theme.floorGroutColor
+      px(ctx, 0, 0, 16, 1)
+      px(ctx, 0, 7, 16, 1)
+      px(ctx, 7, 0, 1, 7)
+      px(ctx, 9, 7, 1, 9)
+
+      if (variant === 1) {
+        // Reflexo úmido / musgo esmeralda de masmorra
+        ctx.fillStyle = theme.floorAccentColor
+        ctx.globalAlpha = 0.35
+        px(ctx, 3, 10, 2, 1)
+        px(ctx, 11, 3, 2, 1)
+        ctx.globalAlpha = 1
+      }
+      break
+    }
+    case 'dorm_ignisval': {
+      ctx.fillStyle = theme.floorAltColor
+      px(ctx, 0, 1, 16, 3)
+      px(ctx, 0, 9, 16, 3)
+      ctx.fillStyle = theme.floorGroutColor
+      px(ctx, 0, 0, 16, 1)
+      px(ctx, 0, 4, 16, 1)
+      px(ctx, 0, 8, 16, 1)
+      px(ctx, 0, 12, 16, 1)
+      if (variant === 1) {
+        ctx.fillStyle = theme.floorAccentColor
+        ctx.globalAlpha = 0.3
+        px(ctx, 6, 2, 2, 1)
+        px(ctx, 11, 10, 2, 1)
+        ctx.globalAlpha = 1
+      }
+      break
+    }
+    case 'dorm_aethelgard': {
+      ctx.fillStyle = theme.floorAltColor
+      px(ctx, 1, 1, 6, 6)
+      px(ctx, 9, 9, 6, 6)
+      ctx.fillStyle = theme.floorGroutColor
+      px(ctx, 0, 0, 16, 1)
+      px(ctx, 0, 8, 16, 1)
+      px(ctx, 8, 0, 1, 16)
+      if (variant === 1) {
+        ctx.fillStyle = theme.floorAccentColor
+        ctx.globalAlpha = 0.35
+        px(ctx, 3, 3, 1, 1)
+        px(ctx, 12, 12, 1, 1)
+        ctx.globalAlpha = 1
+      }
+      break
+    }
+    case 'dorm_viperion': {
+      ctx.fillStyle = theme.floorAltColor
+      px(ctx, 1, 1, 14, 6)
+      px(ctx, 1, 9, 14, 6)
+      ctx.fillStyle = theme.floorGroutColor
+      px(ctx, 0, 0, 16, 1)
+      px(ctx, 0, 8, 16, 1)
+      px(ctx, 8, 0, 1, 8)
+      if (variant === 1) {
+        // Reflexo submerso esmeralda
+        ctx.fillStyle = theme.floorAccentColor
+        ctx.globalAlpha = 0.35
+        px(ctx, 2, 4, 3, 1)
+        px(ctx, 10, 12, 3, 1)
+        ctx.globalAlpha = 1
+      }
+      break
+    }
+    case 'dorm_terravale': {
+      ctx.fillStyle = theme.floorAltColor
+      px(ctx, 1, 1, 6, 6)
+      px(ctx, 9, 1, 6, 6)
+      px(ctx, 1, 9, 6, 6)
+      px(ctx, 9, 9, 6, 6)
+      ctx.fillStyle = theme.floorGroutColor
+      px(ctx, 0, 0, 16, 1)
+      px(ctx, 0, 8, 16, 1)
+      px(ctx, 8, 0, 1, 16)
+      if (variant === 1) {
+        ctx.fillStyle = theme.floorAccentColor
+        ctx.globalAlpha = 0.32
+        px(ctx, 4, 4, 2, 1)
+        px(ctx, 11, 11, 2, 1)
+        ctx.globalAlpha = 1
+      }
+      break
+    }
   }
 
   tileCache.set(key, canvas)
@@ -223,6 +450,45 @@ export function getRoomWallTile(
     ctx.fillStyle = theme.wallTopColor
     px(ctx, 7, 4, 2, 2)
   }
+
+  tileCache.set(key, canvas)
+  return canvas
+}
+
+export function getAnimatedWaterTile(frameIndex: 0 | 1 | 2): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null
+  const key = `water_black_lake_${frameIndex}`
+  const cached = tileCache.get(key)
+  if (cached) return cached
+
+  const target = createTileCanvas()
+  if (!target) return null
+  const { canvas, ctx } = target
+
+  // Base azul-abissal do Lago Negro
+  ctx.fillStyle = '#0b192c'
+  ctx.fillRect(0, 0, ROOM_TILE_SIZE, ROOM_TILE_SIZE)
+
+  // Camada intermediária ondulada
+  const shift = frameIndex * 5
+  ctx.fillStyle = '#132a46'
+  px(ctx, (1 + shift) % 16, 2, 6, 2)
+  px(ctx, (8 + shift) % 16, 6, 7, 2)
+  px(ctx, (3 + shift) % 16, 11, 6, 2)
+  px(ctx, (10 + shift) % 16, 14, 5, 1)
+
+  // Reflexos horizontais sutis
+  ctx.fillStyle = '#1e3a5f'
+  px(ctx, (2 + shift) % 16, 3, 4, 1)
+  px(ctx, (9 + shift) % 16, 7, 4, 1)
+  px(ctx, (4 + shift) % 16, 12, 3, 1)
+
+  // Pequeno brilho prateado/ciano animado
+  ctx.fillStyle = '#38bdf8'
+  ctx.globalAlpha = 0.25
+  px(ctx, (4 + shift) % 16, 3, 2, 1)
+  px(ctx, (11 + shift) % 16, 12, 2, 1)
+  ctx.globalAlpha = 1
 
   tileCache.set(key, canvas)
   return canvas
