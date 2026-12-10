@@ -1,0 +1,316 @@
+import { gameAudio, type ProceduralAudioEngine } from '../audio/ProceduralAudioEngine'
+import type { Camera2D } from '../core/engine/Camera2D'
+import { BossRenderer } from './BossRenderer'
+import { SimulationClock } from '../core/engine/SimulationClock'
+import type { WorldManager } from '../core/world/WorldManager'
+import type { InteractionPayload, InteractiveProp, RoomId } from '../core/world/RoomTypes'
+import type { Size, Vector2D } from '../shared/types'
+import { renderRoom } from './RoomRenderer'
+import type { PlayerInputFrame } from '../core/input/InputState'
+import { drawRival } from './RivalRenderer'
+import { drawWizard } from './WizardRenderer'
+import { ProjectileRenderer } from './ProjectileRenderer'
+import { CombatFeedbackManager } from './CombatFeedbackManager'
+import type { WizardState } from '../core/entities/Wizard'
+import { isGuardBroken } from '../core/combat/StabilitySystem'
+
+import type { ResourceWallet } from '../core/inventory/ResourceTypes'
+
+export interface FrameStats {
+  fps: number
+  zoom: number
+}
+
+export interface LocationInfo extends ResourceWallet {
+  secretTrial: WorldManager['secretTrial']
+  lastSecretTrialVictory: WorldManager['lastSecretTrialVictory']
+  trialOpponentHp: number | null
+  bossRoom: boolean
+  boss: { name: string; hp: number; maxHp: number; stability: number; maxStability: number; enraged: boolean } | null
+  lastBossVictory: WorldManager['lastBossVictory']
+  spellSlots: { id: WizardState['equippedSpells'][number]; remaining: number }[]
+  vitals: Pick<WizardState, 'hp' | 'maxHp' | 'magic' | 'maxMagic' | 'stability' | 'maxStability' | 'specialCharge'> & { guardBroken: boolean }
+  clashProgress: number | null
+  duelingMode: 'dummies' | 'rival'
+  duelFinished: boolean
+  rankedVictory: WorldManager['rankedLadder']['lastVictorySummary']
+  readyQuestCount: number
+  combatPower: number
+  currentRoomId: RoomId
+  discoveredRooms: RoomId[]
+  hasActiveEncounter: boolean
+  roomName: string
+  nearby: InteractiveProp | null
+  interaction: InteractionPayload | null
+  secretWallUnlocked: boolean
+  secretChestOpened: boolean
+}
+
+export type ConsumeTickInput = (camera: Camera2D, position: Vector2D) => PlayerInputFrame
+
+function interpolate(from: number, to: number, alpha: number): number {
+  return from + (to - from) * alpha
+}
+
+function interpolatePoint(from: Vector2D, to: Vector2D, alpha: number): Vector2D {
+  return { x: interpolate(from.x, to.x, alpha), y: interpolate(from.y, to.y, alpha) }
+}
+
+export class EngineRunner {
+  private readonly clock = new SimulationClock()
+  private readonly camera: Camera2D
+  private nearby: InteractiveProp | null = null
+  private published: LocationInfo | null = null
+  private readonly sparks = new ProjectileRenderer()
+  private readonly bossRenderer = new BossRenderer()
+  private framedBoss: WorldManager['boss'] = null
+  private framedTrialRival: WorldManager['rival'] = null
+  private enteredAt = -Infinity
+  private previousWizardPosition: Vector2D
+  private previousCameraPosition: Vector2D
+  private previousZoom: number
+  private frameId: number | null = null
+  private lastFrame: number | null = null
+  private readonly feedback = new CombatFeedbackManager()
+  private sampleTime = 0
+  private sampleFrames = 0
+  private currentRoomId: RoomId
+  private lastCameraSnapVersion: number
+  private readonly seenSparkIds = new Set<string>()
+
+  constructor(
+    private readonly ctx: CanvasRenderingContext2D,
+    viewport: Size,
+    private readonly onStats: (stats: FrameStats) => void,
+    private readonly consumeInput: ConsumeTickInput,
+    private readonly onLocation: (location: LocationInfo) => void,
+    private readonly world: WorldManager,
+    private readonly onAutoSave?: () => void,
+    private readonly audio: ProceduralAudioEngine = gameAudio,
+  ) {
+    this.previousWizardPosition = { ...world.wizard.position }
+    this.previousCameraPosition = { ...world.wizard.position }
+    this.camera = world.camera
+    this.camera.setViewport(viewport)
+    this.camera.position = { ...this.world.wizard.position }
+    this.camera.target = this.world.wizard.position
+    this.previousZoom = this.camera.zoom
+    this.currentRoomId = world.currentRoomId
+    this.lastCameraSnapVersion = world.cameraSnapVersion
+  }
+
+  setViewport(viewport: Size): void {
+    this.camera.setViewport(viewport)
+  }
+
+  start(): void {
+    if (this.frameId !== null) return
+    this.nearby = this.world.getNearbyInteractable()
+    this.publishLocation()
+    this.frameId = requestAnimationFrame(this.frame)
+  }
+
+  stop(): void {
+    if (this.frameId !== null) cancelAnimationFrame(this.frameId)
+    this.frameId = null
+    this.lastFrame = null
+    this.sampleTime = 0
+    this.sampleFrames = 0
+  }
+
+  private publishLocation() {
+    const { hp, maxHp, magic, maxMagic } = this.world.wizard
+    const boss = this.world.currentRoomId === 'boss_sanctum' ? this.world.boss : null
+    this.published = {
+      secretTrial: { ...this.world.secretTrial }, lastSecretTrialVictory: this.world.lastSecretTrialVictory,
+      trialOpponentHp: this.world.rival?.isMirrorOathTrial ? this.world.rival.hp : null,
+      bossRoom: this.world.currentRoomId === 'boss_sanctum',
+      boss: boss ? { name: boss.name, hp: boss.hp, maxHp: boss.maxHp, stability: Math.floor(boss.stability), maxStability: boss.maxStability, enraged: boss.enraged } : null,
+      lastBossVictory: this.world.lastBossVictory,
+      duelingMode: this.world.duelingMode, duelFinished: !!this.world.rival && (this.world.rival.hp <= 0 || hp <= 0),
+      rankedVictory: this.world.rankedLadder.lastVictorySummary,
+      readyQuestCount: this.world.readyQuestCount,
+      combatPower: this.world.wizard.computedStats.combatPower,
+      currentRoomId: this.world.currentRoomId,
+      discoveredRooms: [...this.world.discoveredRooms],
+      hasActiveEncounter: this.world.hasActiveEncounter,
+      clashProgress: this.world.beamClash?.progress ?? null,
+      spellSlots: this.world.wizard.equippedSpells.map((id, i) => ({ id, remaining: Math.ceil(this.world.wizard.spellCooldowns[i] * 10) / 10 })),
+      vitals: { hp, maxHp, magic: Math.floor(magic), maxMagic, stability: Math.floor(this.world.wizard.stability),
+        specialCharge: this.world.wizard.specialCharge, maxStability: this.world.wizard.maxStability, guardBroken: isGuardBroken(this.world.wizard) },
+      roomName: this.world.currentRoom.name, nearby: this.nearby, interaction: this.world.activeInteraction,
+      secretWallUnlocked: this.world.secretWallUnlocked, secretChestOpened: this.world.secretChestOpened,
+      ...this.world.wallet,
+    }
+    this.onLocation(this.published)
+  }
+
+  private syncExternalSnap(timestamp: number): boolean {
+    const changedRoom = this.world.currentRoomId !== this.currentRoomId
+    const snapped = this.world.cameraSnapVersion !== this.lastCameraSnapVersion
+    if (!changedRoom && !snapped) return false
+    const { wizard } = this.world
+    if (changedRoom) {
+      this.sparks.clear()
+      this.feedback.clear()
+      this.enteredAt = timestamp
+      this.currentRoomId = this.world.currentRoomId
+    }
+    this.camera.position = { ...wizard.position }
+    this.camera.target = wizard.position
+    this.previousWizardPosition = { ...wizard.position }
+    this.previousCameraPosition = { ...wizard.position }
+    this.lastCameraSnapVersion = this.world.cameraSnapVersion
+    return true
+  }
+
+  private tick = (dt: number) => {
+    const { wizard } = this.world
+    const hadRankedVictory = this.published?.rankedVictory !== null
+    const hadBossVictory = this.published?.lastBossVictory !== null
+    const hadTrialVictory = this.published?.lastSecretTrialVictory !== null
+    const hadSecretWall = this.published?.secretWallUnlocked ?? false
+    const hadSecretChest = this.published?.secretChestOpened ?? false
+    this.syncExternalSnap(this.lastFrame ?? performance.now())
+    const previousRoom = this.currentRoomId
+    this.previousCameraPosition = { ...this.camera.position }
+    this.previousZoom = this.camera.zoom
+    this.previousWizardPosition = { ...wizard.position }
+    this.world.update(dt, this.consumeInput(this.camera, wizard.position))
+    if (this.world.projectiles.length === 0) {
+      this.seenSparkIds.clear()
+    } else {
+      for (const shot of this.world.projectiles) {
+        if (shot.kind === 'arcane_spark' && !this.seenSparkIds.has(shot.id)) {
+          this.seenSparkIds.add(shot.id)
+          this.audio.playCombatEvent({ type: 'arcane_spark', position: { ...shot.position } })
+        }
+      }
+    }
+    const changedRoom = this.world.currentRoomId !== previousRoom
+    this.syncExternalSnap(this.lastFrame ?? performance.now())
+    if (
+      changedRoom ||
+      (!hadRankedVictory && this.world.rankedLadder.lastVictorySummary !== null) ||
+      (!hadBossVictory && this.world.lastBossVictory !== null) ||
+      (!hadTrialVictory && this.world.lastSecretTrialVictory !== null) ||
+      (!hadSecretWall && this.world.secretWallUnlocked) ||
+      (!hadSecretChest && this.world.secretChestOpened)
+    ) {
+      this.onAutoSave?.()
+    }
+    this.camera.setBossFocus(this.world.currentRoomId === 'boss_sanctum' && this.world.boss && this.world.boss.hp > 0 && wizard.hp > 0 ? this.world.boss.position : null)
+    this.camera.target = wizard.position
+    const trialRival = this.world.rival?.isMirrorOathTrial ? this.world.rival : null
+    if ((this.world.boss !== this.framedBoss && this.world.boss) || (trialRival && trialRival !== this.framedTrialRival)) {
+      // A new encounter relocates the player. Snap the visual framing before resuming smooth follow.
+      this.camera.update(10)
+      this.previousCameraPosition = { ...this.camera.position }
+      this.previousZoom = this.camera.zoom
+      this.previousWizardPosition = { ...wizard.position }
+    }
+    this.framedBoss = this.world.boss
+    this.framedTrialRival = trialRival
+    this.camera.update(dt)
+    const nearby = this.world.getNearbyInteractable()
+    const vitals = this.published?.vitals
+    if (changedRoom || nearby !== this.nearby || this.published?.interaction !== this.world.activeInteraction
+      || wizard.spellCooldowns.some((cd, i) => Math.ceil(cd * 10) / 10 !== this.published?.spellSlots[i].remaining)
+      || wizard.equippedSpells.some((id, i) => id !== this.published?.spellSlots[i].id)
+      || vitals?.magic !== Math.floor(wizard.magic) || vitals.hp !== wizard.hp
+      || vitals.stability !== Math.floor(wizard.stability) || vitals.maxStability !== wizard.maxStability
+      || vitals.specialCharge !== wizard.specialCharge || this.published?.clashProgress !== (this.world.beamClash?.progress ?? null)
+      || this.published?.coins !== this.world.wallet.coins || this.published.mysteriousShards !== this.world.wallet.mysteriousShards
+      || this.published.refineMaterials !== this.world.wallet.refineMaterials || this.published.bossFragments !== this.world.wallet.bossFragments
+      || this.published.rarePieceShards !== this.world.wallet.rarePieceShards || this.published.epicPieceShards !== this.world.wallet.epicPieceShards
+      || this.published.duelingMode !== this.world.duelingMode || this.published.duelFinished !== (!!this.world.rival && (this.world.rival.hp <= 0 || wizard.hp <= 0))
+      || this.published.secretTrial.status !== this.world.secretTrial.status
+      || this.published.secretTrial.attempts !== this.world.secretTrial.attempts
+      || this.published.secretTrial.parryHitsLanded !== this.world.secretTrial.parryHitsLanded
+      || this.published.secretTrial.reactionHitsLanded !== this.world.secretTrial.reactionHitsLanded
+      || this.published.lastSecretTrialVictory !== this.world.lastSecretTrialVictory
+      || this.published.trialOpponentHp !== (this.world.rival?.isMirrorOathTrial ? this.world.rival.hp : null)
+      || this.published.boss?.hp !== this.world.boss?.hp
+      || this.published.boss?.enraged !== this.world.boss?.enraged
+      || this.published.boss?.stability !== (this.world.boss ? Math.floor(this.world.boss.stability) : undefined)
+      || this.published.lastBossVictory !== this.world.lastBossVictory
+      || this.published.runes !== this.world.wallet.runes
+      || this.published.rankedVictory !== this.world.rankedLadder.lastVictorySummary
+      || this.published.readyQuestCount !== this.world.readyQuestCount
+      || this.published.combatPower !== wizard.computedStats.combatPower
+      || this.published.currentRoomId !== this.world.currentRoomId
+      || this.published.hasActiveEncounter !== this.world.hasActiveEncounter
+      || this.published.discoveredRooms.length !== this.world.discoveredRooms.length
+      || vitals.guardBroken !== isGuardBroken(wizard)
+      || vitals.maxMagic !== wizard.maxMagic || vitals.maxHp !== wizard.maxHp) {
+      this.nearby = nearby
+      this.publishLocation()
+    }
+  }
+
+  private frame = (timestamp: number) => {
+    const delta = this.lastFrame === null ? 0 : (timestamp - this.lastFrame) / 1000
+    const simulationDelta = Math.max(0, timestamp - Math.max(this.lastFrame ?? timestamp, this.feedback.hitstopUntil)) / 1000
+    this.lastFrame = timestamp
+    if (this.syncExternalSnap(timestamp)) {
+      this.nearby = this.world.getNearbyInteractable()
+      this.publishLocation()
+    }
+    const alpha = this.clock.advance(simulationDelta, this.tick)
+    if (this.syncExternalSnap(timestamp) || this.published?.combatPower !== this.world.wizard.computedStats.combatPower) {
+      this.nearby = this.world.getNearbyInteractable()
+      this.publishLocation()
+    }
+    const zoom = interpolate(this.previousZoom, this.camera.zoom, alpha)
+    const cameraPosition = interpolatePoint(this.previousCameraPosition, this.camera.position, alpha)
+    const { wizard } = this.world
+    const wizardPosition = interpolatePoint(this.previousWizardPosition, wizard.position, alpha)
+    const { ctx } = this
+    const { width, height } = this.camera.viewport
+    ctx.save()
+    ctx.fillStyle = '#0a101d'
+    ctx.fillRect(0, 0, width, height)
+    const events = this.world.consumeCombatEvents()
+    for (const event of events) {
+      this.audio.playCombatEvent(event)
+    }
+    this.feedback.update(events, timestamp, delta)
+    this.feedback.shake(ctx)
+    ctx.translate(width / 2, height / 2)
+    ctx.scale(zoom, zoom)
+    ctx.translate(-cameraPosition.x, -cameraPosition.y)
+    renderRoom(ctx, this.world.currentRoom, zoom, this.nearby, this.world)
+    this.bossRenderer.draw(ctx, this.world.currentRoomId === 'boss_sanctum' ? this.world.boss : null, events, timestamp)
+    if (this.world.rival && this.world.currentRoomId === this.world.rival.roomId) drawRival(ctx, this.world.rival, timestamp)
+    drawWizard(ctx, { ...wizard, position: wizardPosition }, timestamp)
+    this.sparks.draw(ctx, this.world.projectiles, events, timestamp, this.world.beamClash, wizard)
+    this.feedback.draw(ctx, timestamp)
+    ctx.restore()
+    if (timestamp < this.feedback.hitstopUntil) {
+      ctx.save()
+      ctx.globalAlpha = 0.18 * Math.min(1, (this.feedback.hitstopUntil - timestamp) / 50)
+      ctx.fillStyle = '#ffe6a3'
+      ctx.fillRect(0, 0, width, height)
+      ctx.restore()
+    }
+    const fade = 1 - (timestamp - this.enteredAt) / 250
+    if (fade > 0) {
+      ctx.save()
+      ctx.globalAlpha = fade
+      ctx.fillStyle = '#0a101d'
+      ctx.fillRect(0, 0, width, height)
+      ctx.restore()
+    }
+
+    if (delta > 0) {
+      this.sampleTime += delta
+      this.sampleFrames++
+    }
+    if (this.sampleTime >= 0.5) {
+      this.onStats({ fps: Math.round(this.sampleFrames / this.sampleTime), zoom })
+      this.sampleTime = 0
+      this.sampleFrames = 0
+    }
+    this.frameId = requestAnimationFrame(this.frame)
+  }
+}
