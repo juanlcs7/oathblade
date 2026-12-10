@@ -1,15 +1,12 @@
-import type { InteractiveProp, RoomDefinition, RoomPortal } from '../core/world/RoomTypes'
+import type { InteractiveProp, RoomDefinition } from '../core/world/RoomTypes'
+import type { WallCollider } from '../core/physics/Collision'
 import type { WorldManager } from '../core/world/WorldManager'
-import { drawOriginRune, renderGrid } from './GridRenderer'
-import { drawTrainingDummy, drawWalls } from './WizardRenderer'
-
-const themes = {
-  crypt: { floor: '#24272d', joints: '#30363a', blocks: '#464942', stone: '#40433d', edge: '#85806a', light: '#dfc689' },
-  courtyard: { floor: '#19292e', joints: '#223539', blocks: '#304348', stone: '#37494c', edge: '#718481', light: '#a8dbd0' },
-  arena: { floor: '#171e30', joints: '#232e45', blocks: '#34425b', stone: '#313c53', edge: '#66718e', light: '#c0b2ec' },
-  workshop: { floor: '#2b2425', joints: '#372f2e', blocks: '#4b3b36', stone: '#514039', edge: '#8e7363', light: '#e9be89' },
-  library: { floor: '#222036', joints: '#302b45', blocks: '#40394f', stone: '#41394e', edge: '#7a6c8c', light: '#bcb1e9' },
-}
+import type { Size, Vector2D } from '../shared/types'
+import { drawOriginRune } from './GridRenderer'
+import { drawTrainingDummy } from './WizardRenderer'
+import { getRoomVisualTheme, type RoomVisualTheme } from './tiles/RoomThemeConfig'
+import { getRoomFloorTile, getRoomWallTile, pickFloorTileVariant, ROOM_TILE_SIZE } from './tiles/RoomTileAtlas'
+import { drawDirectionalPortal, drawPixelProp } from './tiles/PropSpriteRenderer'
 
 function disc(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, color: string) {
   ctx.beginPath()
@@ -50,51 +47,6 @@ function drawFountain(ctx: CanvasRenderingContext2D) {
   ctx.lineTo(8, -4)
   ctx.lineTo(0, 9)
   ctx.fill()
-}
-
-function drawPortal(ctx: CanvasRenderingContext2D, portal: RoomPortal, light: string, zoom: number) {
-  const { x, y, width, height } = portal.bounds
-  const cx = x + width / 2
-  const cy = y + height / 2
-  ctx.save()
-  ctx.translate(cx, cy)
-  ctx.save()
-  if (height > width) ctx.rotate(Math.PI / 2)
-  const glow = ctx.createLinearGradient(0, -23, 0, 23)
-  glow.addColorStop(0, light + '00')
-  glow.addColorStop(0.5, light + '70')
-  glow.addColorStop(1, light + '00')
-  ctx.fillStyle = glow
-  ctx.fillRect(-64, -23, 128, 46)
-  ctx.strokeStyle = light
-  ctx.lineWidth = 1.6
-  ctx.beginPath()
-  for (const side of [-1, 1]) {
-    ctx.moveTo(side * 10, 0)
-    ctx.lineTo(side * 57, 0)
-    ctx.lineTo(side * 62, -6)
-    ctx.moveTo(side * 15, 5)
-    ctx.lineTo(side * 51, 5)
-  }
-  ctx.moveTo(0, -7)
-  ctx.lineTo(7, 0)
-  ctx.lineTo(0, 7)
-  ctx.lineTo(-7, 0)
-  ctx.closePath()
-  ctx.stroke()
-  ctx.restore()
-
-  // A placa mantém a mesma altura de texto em pixels CSS em todos os perfis.
-  ctx.translate(0, -height / 2 - 10)
-  ctx.scale(1 / zoom, 1 / zoom)
-  ctx.font = '15px Georgia, serif'
-  ctx.textAlign = 'center'
-  const labelWidth = ctx.measureText(portal.label).width + 22
-  ctx.fillStyle = '#101822ed'
-  ctx.fillRect(-labelWidth / 2, -19, labelWidth, 26)
-  ctx.fillStyle = light
-  ctx.fillText(portal.label, 0, 0)
-  ctx.restore()
 }
 
 type RoomVisualState = Pick<WorldManager, 'combatTargets' | 'currentRoomId' | 'lockedTargetId' | 'secretWallUnlocked' | 'secretChestOpened'>
@@ -138,56 +90,14 @@ function drawTorch(ctx: CanvasRenderingContext2D, lit: boolean) {
   disc(ctx, 0, -11, 3, '#fff1b7')
 }
 
-function drawChest(ctx: CanvasRenderingContext2D, opened: boolean) {
-  ctx.fillStyle = '#624235'
-  ctx.fillRect(-26, -15, 52, 30)
-  ctx.strokeStyle = '#b29a68'
-  ctx.strokeRect(-25, -14, 50, 28)
-  ctx.fillStyle = opened ? '#241d26' : '#886146'
-  ctx.fillRect(-22, -11, 44, 18)
-  ctx.fillStyle = '#bda375'
-  for (const x of [-18, 15]) ctx.fillRect(x, opened ? 8 : -14, 3, opened ? 6 : 28)
-  if (opened) {
-    ctx.fillStyle = '#926e50'
-    ctx.fillRect(-25, -21, 50, 8)
-  } else {
-    ctx.shadowColor = '#f1c66e'
-    ctx.shadowBlur = 6
-    ctx.fillRect(-4, -1, 8, 7)
-  }
-}
-
-function drawHearth(ctx: CanvasRenderingContext2D) {
-  ctx.fillStyle = '#252c36'
-  ctx.fillRect(-28, -17, 56, 34)
-  ctx.strokeStyle = '#6f8786'
-  ctx.lineWidth = 1.5
-  ctx.strokeRect(-27, -16, 54, 32)
-  ctx.fillStyle = '#111920'
-  ctx.fillRect(-20, -10, 40, 20)
-  ctx.save()
-  ctx.shadowColor = '#22d3ee'
-  ctx.shadowBlur = 14
-  ctx.fillStyle = '#10b981'
-  ctx.beginPath()
-  ctx.moveTo(-14, 7)
-  ctx.quadraticCurveTo(-15, -6, -4, -14)
-  ctx.quadraticCurveTo(0, -4, 5, -15)
-  ctx.quadraticCurveTo(15, -4, 14, 7)
-  ctx.closePath()
-  ctx.fill()
-  ctx.fillStyle = '#34d399'
-  ctx.beginPath()
-  ctx.moveTo(-9, 6)
-  ctx.quadraticCurveTo(-6, -4, 0, -10)
-  ctx.quadraticCurveTo(6, -3, 9, 6)
-  ctx.closePath()
-  ctx.fill()
-  disc(ctx, 0, 2, 5, '#a5f3fc')
-  ctx.restore()
-}
-
-function drawProp(ctx: CanvasRenderingContext2D, prop: InteractiveProp, near: boolean, state: RoomVisualState) {
+function drawProp(
+  ctx: CanvasRenderingContext2D,
+  prop: InteractiveProp,
+  near: boolean,
+  state: RoomVisualState,
+  theme: RoomVisualTheme,
+  timeSec: number,
+) {
   if (prop.kind === 'secret_wall' && !prop.solid) return
   const { x, y, width, height } = prop.bounds
   const cx = x + width / 2
@@ -197,6 +107,10 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: InteractiveProp, near: bo
     ctx.strokeStyle = '#dfcc9b'
     ctx.lineWidth = 1.5
     ctx.strokeRect(x - 5, y - 5, width + 10, height + 10)
+  }
+  if (drawPixelProp(ctx, prop, state, timeSec)) {
+    ctx.restore()
+    return
   }
   if (prop.kind === 'training_dummy') {
     const target = state.combatTargets.find(t => t.roomId === state.currentRoomId && t.id === prop.id)
@@ -213,7 +127,14 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: InteractiveProp, near: bo
           ctx.stroke()
           ctx.restore()
         }
-        drawTrainingDummy(ctx, target.position, target.id === state.lockedTargetId, target.hitFlashTimer > 0)
+        const variant = target.id.includes('east') ? 'armored' : 'standard'
+        const wobble =
+          target.hitFlashTimer > 0
+            ? Math.sin(target.hitFlashTimer * 68) * 0.24 * (target.hitFlashTimer / 0.12)
+            : target.guardBrokenTimer > 0
+              ? Math.sin(target.guardBrokenTimer * 18) * 0.14 * Math.min(1, target.guardBrokenTimer / 1.2)
+              : 0
+        drawTrainingDummy(ctx, target.position, target.id === state.lockedTargetId, target.hitFlashTimer > 0, variant, wobble)
         if (target.statuses.chilled) {
           ctx.strokeStyle = '#93ddff'
           ctx.beginPath()
@@ -254,32 +175,16 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: InteractiveProp, near: bo
         ctx.stroke()
       }
     }
-  } else if (prop.kind === 'boss_altar' || prop.kind === 'secret_trial_altar') {
-    disc(ctx, cx, cy, 32, '#2b354c')
-    ctx.strokeStyle = prop.kind === 'secret_trial_altar' ? '#34d399' : '#c6a9ef'
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.arc(cx, cy, 27, 0, Math.PI * 2)
-    ctx.stroke()
-    ctx.translate(cx, cy)
-    ctx.rotate(Math.PI / 4)
-    ctx.strokeRect(-12, -12, 24, 24)
-  } else if (prop.kind === 'fast_travel_hearth') {
-    ctx.translate(cx, cy)
-    drawHearth(ctx)
   } else if (prop.kind === 'npc') {
     ctx.translate(cx, cy)
     drawMonitor(ctx)
   } else if (prop.kind === 'ancient_torch') {
     ctx.translate(cx, cy)
     drawTorch(ctx, state.secretWallUnlocked)
-  } else if (prop.kind === 'secret_chest') {
-    ctx.translate(cx, cy)
-    drawChest(ctx, state.secretChestOpened)
   } else if (prop.kind === 'secret_wall') {
-    ctx.fillStyle = themes.courtyard.stone
+    ctx.fillStyle = theme.wallFaceColor
     ctx.fillRect(x, y, width, height)
-    ctx.strokeStyle = themes.courtyard.edge
+    ctx.strokeStyle = theme.wallTrimColor
     ctx.strokeRect(x + 2, y + 2, width - 4, height - 4)
     ctx.strokeStyle = '#b9b99a'
     for (const offset of [-38, 0, 38]) {
@@ -289,76 +194,177 @@ function drawProp(ctx: CanvasRenderingContext2D, prop: InteractiveProp, near: bo
       ctx.strokeRect(-4, -4, 8, 8)
       ctx.restore()
     }
-  } else {
-    ctx.fillStyle = '#10151c'
-    ctx.fillRect(x + 2, y + 4, width, height)
-    ctx.fillStyle = '#634d42'
-    ctx.fillRect(x, y, width, height)
-    ctx.strokeStyle = '#aa9070'
-    ctx.strokeRect(x + 2, y + 2, width - 4, height - 4)
-    ctx.translate(cx, cy)
-    if (prop.kind === 'quest_board' || prop.kind === 'duel_ladder') {
-      for (const offset of [-18, 0, 18]) {
-        ctx.fillStyle = offset === 0 ? '#c7b48c' : '#e1cf9e'
-        ctx.fillRect(offset - 6, -8 + offset / 12, 12, 16)
-        ctx.fillStyle = '#84594b'
-        ctx.fillRect(offset - 3, -4, 6, 1)
-        disc(ctx, offset, 3, 2, '#995c50')
+  }
+  ctx.restore()
+}
+
+const PERIMETER_IDS = new Set(['north', 'south', 'west', 'east'])
+
+function drawTiledWalls(
+  ctx: CanvasRenderingContext2D,
+  room: RoomDefinition,
+  walls: WallCollider[],
+  theme: RoomVisualTheme,
+) {
+  const perimeterTile = getRoomWallTile(room.id, 'perimeter')
+  const pillarTile = getRoomWallTile(room.id, 'pillar')
+
+  for (const wall of walls) {
+    const { x, y, width, height } = wall.bounds
+    const tile = PERIMETER_IDS.has(wall.id) ? perimeterTile : pillarTile
+    ctx.save()
+    ctx.fillStyle = 'rgba(6, 10, 18, 0.5)'
+    ctx.fillRect(x + 3, y + 5, width, height)
+
+    ctx.beginPath()
+    ctx.rect(x, y, width, height)
+    ctx.clip()
+    ctx.imageSmoothingEnabled = false
+    if (tile) {
+      for (let ty = y; ty < y + height; ty += ROOM_TILE_SIZE) {
+        for (let tx = x; tx < x + width; tx += ROOM_TILE_SIZE) {
+          ctx.drawImage(tile, tx, ty, ROOM_TILE_SIZE, ROOM_TILE_SIZE)
+        }
       }
-    } else if (prop.kind === 'wand_bench') {
-      ctx.fillStyle = '#39474a'
-      ctx.fillRect(-39, -18, 52, 36)
-      ctx.strokeStyle = '#e0bc86'
-      ctx.lineWidth = 3
+    } else {
+      ctx.fillStyle = theme.wallTopColor
+      ctx.fillRect(x, y, width, height)
+    }
+    ctx.restore()
+
+    ctx.strokeStyle = theme.wallTrimColor
+    ctx.lineWidth = 1
+    ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1)
+  }
+}
+
+function drawRoomArchitecturalMarkings(
+  ctx: CanvasRenderingContext2D,
+  room: RoomDefinition,
+  theme: RoomVisualTheme,
+) {
+  const { width, height } = room.size
+  const bounds = { x: -width / 2, y: -height / 2, width, height }
+  ctx.save()
+  ctx.strokeStyle = theme.arenaBorderColor
+  ctx.lineWidth = 2
+  ctx.globalAlpha = 0.55
+  ctx.strokeRect(bounds.x + 44, bounds.y + 44, width - 88, height - 88)
+
+  if (room.id === 'central_courtyard') {
+    for (const side of [-84, 84]) {
       ctx.beginPath()
-      ctx.moveTo(-32, 11)
-      ctx.lineTo(6, -11)
+      ctx.moveTo(side, bounds.y + 24)
+      ctx.lineTo(side, -84)
+      ctx.moveTo(bounds.x + 24, side)
+      ctx.lineTo(-84, side)
+      ctx.moveTo(84, side)
+      ctx.lineTo(-bounds.x - 24, side)
       ctx.stroke()
-      for (const offset of [-10, 4, 17]) disc(ctx, 32, offset, 4, '#8ba9a7')
-    } else if (prop.kind === 'grimoire_lectern') {
-      ctx.fillStyle = '#e4d5b1'
-      ctx.fillRect(-19, -13, 18, 25)
-      ctx.fillStyle = '#cbbd9f'
-      ctx.fillRect(0, -13, 18, 25)
-      ctx.fillStyle = '#877d78'
-      for (const offset of [-7, -3, 1, 5]) {
-        ctx.fillRect(-15, offset, 11, 1)
-        ctx.fillRect(4, offset, 10, 1)
-      }
-      ctx.fillStyle = '#934c5c'
-      ctx.fillRect(9, -13, 3, 18)
+    }
+    ctx.strokeRect(-84, -84, 168, 168)
+  } else if (room.id === 'dueling_club') {
+    ctx.strokeRect(-320, -210, 640, 420)
+    ctx.beginPath()
+    ctx.arc(0, 0, 128, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.globalAlpha = 0.85
+    drawOriginRune(ctx)
+  } else if (room.id === 'library') {
+    ctx.globalAlpha = 0.88
+    ctx.fillStyle = theme.floorAltColor
+    ctx.fillRect(-260, -72, 620, 144)
+    ctx.strokeStyle = theme.arenaBorderColor
+    ctx.lineWidth = 2
+    ctx.strokeRect(-256, -68, 612, 136)
+  } else if (room.id === 'boss_sanctum') {
+    ctx.globalAlpha = 0.45
+    ctx.beginPath()
+    ctx.arc(0, 0, 180, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.arc(0, 0, 135, 0, Math.PI * 2)
+    ctx.stroke()
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4
+      ctx.beginPath()
+      ctx.moveTo(Math.cos(a) * 135, Math.sin(a) * 135)
+      ctx.lineTo(Math.cos(a) * 180, Math.sin(a) * 180)
+      ctx.stroke()
     }
   }
   ctx.restore()
 }
 
-export function renderRoom(ctx: CanvasRenderingContext2D, room: RoomDefinition, zoom: number,
-  nearby: InteractiveProp | null, state: RoomVisualState) {
-  const theme = themes[room.ambientTheme]
+export interface RoomRenderOptions {
+  cameraPosition?: Vector2D
+  viewport?: Size
+  timeSec?: number
+}
+
+export function renderRoom(
+  ctx: CanvasRenderingContext2D,
+  room: RoomDefinition,
+  zoom: number,
+  nearby: InteractiveProp | null,
+  state: RoomVisualState,
+  options: RoomRenderOptions = {},
+) {
+  const theme = getRoomVisualTheme(room.id)
   const { width, height } = room.size
   const bounds = { x: -width / 2, y: -height / 2, width, height }
-  renderGrid(ctx, bounds, zoom, theme)
-  ctx.strokeStyle = theme.blocks
-  ctx.lineWidth = 2
-  ctx.strokeRect(bounds.x + 45, bounds.y + 45, width - 90, height - 90)
-  if (room.ambientTheme === 'courtyard') {
-    for (const side of [-84, 84]) {
-      ctx.beginPath()
-      ctx.moveTo(side, bounds.y)
-      ctx.lineTo(side, -84)
-      ctx.moveTo(bounds.x, side)
-      ctx.lineTo(-84, side)
-      ctx.moveTo(84, side)
-      ctx.lineTo(-bounds.x, side)
-      ctx.stroke()
+  const timeSec = options.timeSec ?? 0
+
+  // 1. Piso pixel-art 32x32 com frustum culling baseado na câmera + viewport
+  const tile0 = getRoomFloorTile(room.id, 0)
+  const tile1 = getRoomFloorTile(room.id, 1)
+
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(bounds.x, bounds.y, width, height)
+  ctx.clip()
+
+  ctx.fillStyle = theme.floorBaseColor
+  ctx.fillRect(bounds.x, bounds.y, width, height)
+
+  if (tile0 && tile1) {
+    const cam = options.cameraPosition ?? { x: 0, y: 0 }
+    const vp = options.viewport ?? { width, height }
+    const safeZoom = Math.max(0.25, zoom)
+    const halfW = vp.width / (2 * safeZoom) + ROOM_TILE_SIZE
+    const halfH = vp.height / (2 * safeZoom) + ROOM_TILE_SIZE
+    const minX = Math.max(bounds.x, cam.x - halfW)
+    const maxX = Math.min(bounds.x + width, cam.x + halfW)
+    const minY = Math.max(bounds.y, cam.y - halfH)
+    const maxY = Math.min(bounds.y + height, cam.y + halfH)
+
+    const startTx = Math.floor(minX / ROOM_TILE_SIZE)
+    const endTx = Math.floor((maxX - 1) / ROOM_TILE_SIZE)
+    const startTy = Math.floor(minY / ROOM_TILE_SIZE)
+    const endTy = Math.floor((maxY - 1) / ROOM_TILE_SIZE)
+
+    ctx.imageSmoothingEnabled = false
+    for (let ty = startTy; ty <= endTy; ty++) {
+      for (let tx = startTx; tx <= endTx; tx++) {
+        const tile = pickFloorTileVariant(tx, ty) === 1 ? tile1 : tile0
+        ctx.drawImage(tile, tx * ROOM_TILE_SIZE, ty * ROOM_TILE_SIZE, ROOM_TILE_SIZE, ROOM_TILE_SIZE)
+      }
     }
-    ctx.strokeRect(-84, -84, 168, 168)
-  } else if (room.ambientTheme === 'arena') {
-    ctx.strokeRect(-320, -210, 640, 420)
-    drawOriginRune(ctx)
   }
-  drawWalls(ctx, room.walls, theme.stone, theme.edge)
-  if (room.ambientTheme === 'courtyard') drawFountain(ctx)
-  for (const door of room.portals) drawPortal(ctx, door, theme.light, zoom)
-  for (const prop of room.props) drawProp(ctx, prop, prop === nearby, state)
+  ctx.restore()
+
+  // 2. Marcações arquitetônicas centrais
+  drawRoomArchitecturalMarkings(ctx, room, theme)
+
+  // 3. Paredes externas e pilares 2.5D alinhados ao hitbox exato
+  drawTiledWalls(ctx, room, room.walls, theme)
+  if (room.id === 'central_courtyard') drawFountain(ctx)
+
+  // 4. Portais e props interativos pixel-art
+  for (const door of room.portals) {
+    drawDirectionalPortal(ctx, door, theme.arenaBorderColor, zoom, timeSec)
+  }
+  for (const prop of room.props) {
+    drawProp(ctx, prop, prop === nearby, state, theme, timeSec)
+  }
 }

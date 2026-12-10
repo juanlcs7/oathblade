@@ -9,6 +9,13 @@ import { renderRoom } from './RoomRenderer'
 import type { PlayerInputFrame } from '../core/input/InputState'
 import { drawRival } from './RivalRenderer'
 import { drawWizard } from './WizardRenderer'
+import { WizardAnimatorController, type WizardAnimationSnapshot } from './sprites/WizardAnimator'
+import { AmbientParticleSystem, renderAmbientParticles } from './atmosphere/AmbientParticleSystem'
+import {
+  collectRoomLightSources,
+  renderDynamicLighting,
+  renderScreenVignette,
+} from './atmosphere/DynamicLightingRenderer'
 import { ProjectileRenderer } from './ProjectileRenderer'
 import { CombatFeedbackManager } from './CombatFeedbackManager'
 import type { WizardState } from '../core/entities/Wizard'
@@ -65,7 +72,8 @@ export class EngineRunner {
   private readonly bossRenderer = new BossRenderer()
   private framedBoss: WorldManager['boss'] = null
   private framedTrialRival: WorldManager['rival'] = null
-  private enteredAt = -Infinity
+  private roomFadeAlpha = 0
+  private readonly ambientParticles = new AmbientParticleSystem()
   private previousWizardPosition: Vector2D
   private previousCameraPosition: Vector2D
   private previousZoom: number
@@ -77,6 +85,8 @@ export class EngineRunner {
   private currentRoomId: RoomId
   private lastCameraSnapVersion: number
   private readonly seenSparkIds = new Set<string>()
+  private readonly wizardAnimator = new WizardAnimatorController()
+  private wizardAnimSnapshot: WizardAnimationSnapshot
 
   constructor(
     private readonly ctx: CanvasRenderingContext2D,
@@ -97,6 +107,13 @@ export class EngineRunner {
     this.previousZoom = this.camera.zoom
     this.currentRoomId = world.currentRoomId
     this.lastCameraSnapVersion = world.cameraSnapVersion
+    this.wizardAnimSnapshot = this.wizardAnimator.update(world.wizard, false, 0)
+    this.ambientParticles.resetForRoom(this.world.currentRoomId, this.getCurrentRoomBounds())
+  }
+
+  private getCurrentRoomBounds() {
+    const { width, height } = this.world.currentRoom.size
+    return { width, height, originX: -width / 2, originY: -height / 2 }
   }
 
   setViewport(viewport: Size): void {
@@ -145,7 +162,7 @@ export class EngineRunner {
     this.onLocation(this.published)
   }
 
-  private syncExternalSnap(timestamp: number): boolean {
+  private syncExternalSnap(): boolean {
     const changedRoom = this.world.currentRoomId !== this.currentRoomId
     const snapped = this.world.cameraSnapVersion !== this.lastCameraSnapVersion
     if (!changedRoom && !snapped) return false
@@ -153,8 +170,9 @@ export class EngineRunner {
     if (changedRoom) {
       this.sparks.clear()
       this.feedback.clear()
-      this.enteredAt = timestamp
       this.currentRoomId = this.world.currentRoomId
+      this.ambientParticles.resetForRoom(this.currentRoomId, this.getCurrentRoomBounds())
+      this.roomFadeAlpha = 0.75
     }
     this.camera.position = { ...wizard.position }
     this.camera.target = wizard.position
@@ -171,24 +189,43 @@ export class EngineRunner {
     const hadTrialVictory = this.published?.lastSecretTrialVictory !== null
     const hadSecretWall = this.published?.secretWallUnlocked ?? false
     const hadSecretChest = this.published?.secretChestOpened ?? false
-    this.syncExternalSnap(this.lastFrame ?? performance.now())
+    this.syncExternalSnap()
     const previousRoom = this.currentRoomId
     this.previousCameraPosition = { ...this.camera.position }
     this.previousZoom = this.camera.zoom
     this.previousWizardPosition = { ...wizard.position }
+    const eventStart = this.world.combatEvents.length
     this.world.update(dt, this.consumeInput(this.camera, wizard.position))
+    let justCastSpellOrSpark = false
     if (this.world.projectiles.length === 0) {
       this.seenSparkIds.clear()
     } else {
       for (const shot of this.world.projectiles) {
         if (shot.kind === 'arcane_spark' && !this.seenSparkIds.has(shot.id)) {
           this.seenSparkIds.add(shot.id)
+          if (shot.ownerId === wizard.id) justCastSpellOrSpark = true
           this.audio.playCombatEvent({ type: 'arcane_spark', position: { ...shot.position } })
         }
       }
     }
+    if (!justCastSpellOrSpark) {
+      for (let i = eventStart; i < this.world.combatEvents.length; i++) {
+        const type = this.world.combatEvents[i].type
+        if (
+          type === 'arcane_spark' ||
+          type === 'spell_cast' ||
+          type === 'cone_wave' ||
+          type === 'beam_fire' ||
+          type === 'ultimate_beam'
+        ) {
+          justCastSpellOrSpark = true
+          break
+        }
+      }
+    }
+    this.wizardAnimSnapshot = this.wizardAnimator.update(wizard, justCastSpellOrSpark, dt)
     const changedRoom = this.world.currentRoomId !== previousRoom
-    this.syncExternalSnap(this.lastFrame ?? performance.now())
+    this.syncExternalSnap()
     if (
       changedRoom ||
       (!hadRankedVictory && this.world.rankedLadder.lastVictorySummary !== null) ||
@@ -252,12 +289,12 @@ export class EngineRunner {
     const delta = this.lastFrame === null ? 0 : (timestamp - this.lastFrame) / 1000
     const simulationDelta = Math.max(0, timestamp - Math.max(this.lastFrame ?? timestamp, this.feedback.hitstopUntil)) / 1000
     this.lastFrame = timestamp
-    if (this.syncExternalSnap(timestamp)) {
+    if (this.syncExternalSnap()) {
       this.nearby = this.world.getNearbyInteractable()
       this.publishLocation()
     }
     const alpha = this.clock.advance(simulationDelta, this.tick)
-    if (this.syncExternalSnap(timestamp) || this.published?.combatPower !== this.world.wizard.computedStats.combatPower) {
+    if (this.syncExternalSnap() || this.published?.combatPower !== this.world.wizard.computedStats.combatPower) {
       this.nearby = this.world.getNearbyInteractable()
       this.publishLocation()
     }
@@ -267,6 +304,14 @@ export class EngineRunner {
     const wizardPosition = interpolatePoint(this.previousWizardPosition, wizard.position, alpha)
     const { ctx } = this
     const { width, height } = this.camera.viewport
+    const timeSec = timestamp / 1000
+    const activeBoss = this.world.currentRoomId === 'boss_sanctum' ? this.world.boss : null
+    const particleIntensity = activeBoss && activeBoss.hp > 0 && activeBoss.enraged ? 1.65 : 1
+    this.ambientParticles.update(delta, this.getCurrentRoomBounds(), particleIntensity)
+    if (this.roomFadeAlpha > 0) {
+      this.roomFadeAlpha = Math.max(0, this.roomFadeAlpha - (delta * 0.75) / 0.22)
+    }
+
     ctx.save()
     ctx.fillStyle = '#0a101d'
     ctx.fillRect(0, 0, width, height)
@@ -279,13 +324,46 @@ export class EngineRunner {
     ctx.translate(width / 2, height / 2)
     ctx.scale(zoom, zoom)
     ctx.translate(-cameraPosition.x, -cameraPosition.y)
-    renderRoom(ctx, this.world.currentRoom, zoom, this.nearby, this.world)
-    this.bossRenderer.draw(ctx, this.world.currentRoomId === 'boss_sanctum' ? this.world.boss : null, events, timestamp)
+    renderRoom(ctx, this.world.currentRoom, zoom, this.nearby, this.world, {
+      cameraPosition,
+      viewport: this.camera.viewport,
+      timeSec,
+    })
+    this.bossRenderer.draw(ctx, activeBoss, events, timestamp)
     if (this.world.rival && this.world.currentRoomId === this.world.rival.roomId) drawRival(ctx, this.world.rival, timestamp)
-    drawWizard(ctx, { ...wizard, position: wizardPosition }, timestamp)
+    drawWizard(ctx, { ...wizard, position: wizardPosition }, timestamp, this.wizardAnimSnapshot)
     this.sparks.draw(ctx, this.world.projectiles, events, timestamp, this.world.beamClash, wizard)
+
+    const safeZoom = Math.max(0.25, zoom)
+    const halfW = width / (2 * safeZoom) + 32
+    const halfH = height / (2 * safeZoom) + 32
+    renderAmbientParticles(
+      ctx,
+      this.ambientParticles.particles,
+      this.ambientParticles.currentProfile,
+      {
+        left: cameraPosition.x - halfW,
+        right: cameraPosition.x + halfW,
+        top: cameraPosition.y - halfH,
+        bottom: cameraPosition.y + halfH,
+      },
+    )
+    const lights = collectRoomLightSources({
+      roomId: this.world.currentRoomId,
+      wizard: { ...wizard, position: wizardPosition },
+      props: this.world.currentRoom.props,
+      exits: this.world.currentRoom.portals,
+      projectiles: this.world.projectiles,
+      boss: activeBoss,
+      timeSec,
+      secretChestOpened: this.world.secretChestOpened,
+      secretWallUnlocked: this.world.secretWallUnlocked,
+    })
+    renderDynamicLighting(ctx, lights)
+
     this.feedback.draw(ctx, timestamp)
     ctx.restore()
+    renderScreenVignette(ctx, this.camera.viewport, this.ambientParticles.currentProfile.vignetteAlpha)
     if (timestamp < this.feedback.hitstopUntil) {
       ctx.save()
       ctx.globalAlpha = 0.18 * Math.min(1, (this.feedback.hitstopUntil - timestamp) / 50)
@@ -293,10 +371,9 @@ export class EngineRunner {
       ctx.fillRect(0, 0, width, height)
       ctx.restore()
     }
-    const fade = 1 - (timestamp - this.enteredAt) / 250
-    if (fade > 0) {
+    if (this.roomFadeAlpha > 0.001) {
       ctx.save()
-      ctx.globalAlpha = fade
+      ctx.globalAlpha = this.roomFadeAlpha
       ctx.fillStyle = '#0a101d'
       ctx.fillRect(0, 0, width, height)
       ctx.restore()
