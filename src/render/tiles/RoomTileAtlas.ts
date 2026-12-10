@@ -114,18 +114,42 @@ export function getRoomFloorTile(roomId: RoomId, variant: 0 | 1): HTMLCanvasElem
       break
     }
     case 'library_carpet': {
+      // Tábuas corridas de madeira nobre com emendas alternadas e pregos discretos
+      ctx.fillStyle = theme.floorAltColor
+      px(ctx, 0, 1, 16, 3)
+      px(ctx, 0, 6, 16, 3)
+      px(ctx, 0, 11, 16, 3)
+      // Veios sutis
+      ctx.fillStyle = theme.floorAccentColor
+      px(ctx, 2, 2, 5, 1)
+      px(ctx, 9, 7, 6, 1)
+      px(ctx, 3, 12, 6, 1)
+
+      // Frestas entre tábuas
       ctx.fillStyle = theme.floorGroutColor
       px(ctx, 0, 0, 16, 1)
       px(ctx, 0, 5, 16, 1)
       px(ctx, 0, 10, 16, 1)
-      px(ctx, 7, 0, 1, 5)
-      px(ctx, 13, 5, 1, 5)
-      px(ctx, 4, 10, 1, 6)
+      px(ctx, 0, 15, 16, 1)
+      // Emendas alternadas
+      px(ctx, 7, 1, 1, 4)
+      px(ctx, 13, 6, 1, 4)
+      px(ctx, 4, 11, 1, 4)
+
+      // Pregos discretos nas extremidades das tábuas
+      ctx.fillStyle = '#7c5a3a'
+      px(ctx, 1, 2, 1, 1)
+      px(ctx, 14, 7, 1, 1)
+      px(ctx, 2, 12, 1, 1)
 
       if (variant === 1) {
+        // Nó de madeira
+        ctx.fillStyle = theme.floorGroutColor
+        px(ctx, 10, 2, 2, 1)
+        px(ctx, 9, 3, 1, 1)
+        px(ctx, 12, 3, 1, 1)
         ctx.fillStyle = theme.floorAccentColor
-        px(ctx, 2, 2, 1, 1)
-        px(ctx, 11, 12, 2, 1)
+        px(ctx, 10, 3, 2, 1)
       }
       break
     }
@@ -197,11 +221,19 @@ export function getRoomFloorTile(roomId: RoomId, variant: 0 | 1): HTMLCanvasElem
       break
     }
     case 'lake_bridge': {
+      // Lajes de calcário antigo com variação quente e juntas suaves
       ctx.fillStyle = theme.floorAltColor
       px(ctx, 1, 1, 6, 6)
       px(ctx, 9, 1, 6, 6)
       px(ctx, 1, 9, 6, 6)
       px(ctx, 9, 9, 6, 6)
+
+      // Brilho sutil na borda superior das pedras
+      ctx.fillStyle = '#5c667a'
+      px(ctx, 1, 1, 6, 1)
+      px(ctx, 9, 1, 6, 1)
+      px(ctx, 1, 9, 6, 1)
+      px(ctx, 9, 9, 6, 1)
 
       ctx.fillStyle = theme.floorGroutColor
       px(ctx, 0, 0, 16, 1)
@@ -210,11 +242,12 @@ export function getRoomFloorTile(roomId: RoomId, variant: 0 | 1): HTMLCanvasElem
       px(ctx, 8, 0, 1, 16)
 
       if (variant === 1) {
+        // Detalhes orgânicos de musgo nas frestas
+        ctx.fillStyle = theme.floorAccentColor
+        px(ctx, 2, 7, 3, 2)
+        px(ctx, 11, 14, 3, 2)
         ctx.fillStyle = theme.floorGroutColor
-        px(ctx, 3, 3, 2, 1)
-        px(ctx, 11, 12, 2, 1)
-        ctx.fillStyle = '#2d475e'
-        px(ctx, 2, 11, 2, 1)
+        px(ctx, 10, 4, 2, 1)
       }
       break
     }
@@ -401,6 +434,68 @@ export function getRoomFloorTile(roomId: RoomId, variant: 0 | 1): HTMLCanvasElem
   return canvas
 }
 
+const BOOK_SPINE_COLORS = ['#b91c1c', '#1d4ed8', '#047857', '#d97706', '#e2e8f0', '#7e22ce'] as const
+
+function drawLibraryBookshelfTile(ctx: CanvasRenderingContext2D): void {
+  const r = (x: number, y: number, w: number, h: number, color: string) => {
+    ctx.fillStyle = color
+    ctx.fillRect(x, y, w, h)
+  }
+
+  // Fundo escuro interno da estante
+  r(0, 0, 32, 32, '#1a0f0a')
+
+  // Topo de madeira esculpida com moldura dourada
+  r(0, 0, 32, 4, '#5c3622')
+  r(0, 0, 32, 1, '#92400e')
+  r(0, 3, 32, 1, '#b45309')
+  for (let x = 2; x < 31; x += 5) r(x, 1, 2, 2, '#7c4a2a')
+
+  // Montantes laterais de mogno
+  r(0, 4, 2, 24, '#4a2c1d')
+  r(30, 4, 2, 24, '#4a2c1d')
+  r(0, 4, 1, 24, '#5c3622')
+
+  // 3 prateleiras cheias de lombadas de livros
+  const shelves = [4, 12, 20]
+  let seed = 7
+  const next = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff
+    return seed
+  }
+  for (const sy of shelves) {
+    let x = 2
+    while (x < 30) {
+      const width = 2 + (next() % 3)
+      if (x + width > 30) break
+      if (next() % 11 === 0) {
+        x += 2 // pequeno vão entre os livros
+        continue
+      }
+      const bookH = 4 + (next() % 4)
+      const color = BOOK_SPINE_COLORS[next() % BOOK_SPINE_COLORS.length]
+      const by = sy + (7 - bookH)
+      r(x, by, width, bookH, color)
+      // Realce lateral e detalhes dourados
+      r(x, by, 1, bookH, 'rgba(255, 255, 255, 0.18)')
+      r(x + width - 1, by, 1, bookH, 'rgba(0, 0, 0, 0.25)')
+      if (next() % 3 === 0 && bookH >= 5) r(x, by + 1, width, 1, '#fbbf24')
+      if (next() % 4 === 0) r(x, by + bookH - 2, width, 1, '#f59e0b')
+      x += width
+    }
+    // Tábua da prateleira
+    r(2, sy + 7, 28, 1, '#3b2415')
+  }
+  r(2, 11, 28, 1, '#6b3f22')
+  r(2, 19, 28, 1, '#6b3f22')
+  r(2, 27, 28, 1, '#6b3f22')
+
+  // Rodapé de madeira + sombra projetada na base
+  r(0, 28, 32, 3, '#3a2314')
+  r(0, 28, 32, 1, '#7c4a2a')
+  r(0, 31, 32, 1, 'rgba(0, 0, 0, 0.55)')
+}
+
 export function getRoomWallTile(
   roomId: RoomId,
   kind: 'perimeter' | 'pillar',
@@ -414,6 +509,12 @@ export function getRoomWallTile(
   if (!target) return null
   const { canvas, ctx } = target
   const theme = getRoomVisualTheme(roomId)
+
+  if (roomId === 'library' && kind === 'pillar') {
+    drawLibraryBookshelfTile(ctx)
+    tileCache.set(key, canvas)
+    return canvas
+  }
 
   // Topo da parede / pilar (0..9)
   ctx.fillStyle = theme.wallTopColor

@@ -3,18 +3,20 @@ import type { InteractionPayload } from '../../core/world/RoomTypes'
 import type { LocationInfo } from '../../render/EngineRunner'
 
 function actionLabel({ nearby, secretWallUnlocked, secretChestOpened }: LocationInfo) {
-  switch (nearby?.kind) {
-    case 'npc': return 'Falar com Monitor'
+  if (!nearby) return undefined
+  switch (nearby.kind) {
+    case 'npc': return `Falar com ${nearby.label}`
     case 'ancient_torch': return secretWallUnlocked ? 'Examinar Tocha Antiga' : 'Acender Tocha Antiga'
     case 'secret_chest': return secretChestOpened ? 'Examinar Baú' : 'Abrir Baú'
     case 'secret_trial_altar': return 'Examinar Altar do Juramento'
     case 'boss_altar': return 'Invocar Guardião'
     case 'duel_ladder': return 'Abrir Placar Ranqueado'
     case 'quest_board': return 'Ler Mural da Academia'
-    case 'wand_bench': return 'Abrir Bancada'
-    case 'grimoire_lectern': return 'Ler Grimório'
+    case 'wand_bench': return 'Abrir Bancada da Varinha'
+    case 'grimoire_lectern': return 'Abrir Grimório'
     case 'training_dummy': return 'Examinar Boneco de Treino'
     case 'fast_travel_hearth': return 'Usar Lareira Arcana'
+    default: return `Interagir com ${nearby.label}`
   }
 }
 
@@ -46,5 +48,10 @@ export function InteractionOverlay({ location, onInteract, onClose, training }: 
 }) {
   if (location.interaction) return <InteractionDialog payload={location.interaction} onClose={onClose} training={training} />
   const label = actionLabel(location)
-  return label ? <button type="button" className="interact-button" onClick={onInteract}>{label}</button> : null
+  return label ? (
+    <button type="button" className="interact-button interact-prompt-pill" onClick={onInteract}>
+      <kbd className="keycap-mini">Enter</kbd>
+      <span>{label}</span>
+    </button>
+  ) : null
 }

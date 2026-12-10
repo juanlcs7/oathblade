@@ -4,6 +4,12 @@ import type { WizardState } from '../../core/entities/Wizard'
 import type { InteractiveProp, RoomId, RoomPortal } from '../../core/world/RoomTypes'
 import type { Size } from '../../shared/types'
 import type { RoomArchitecturalDecor } from '../castle/CastleLifeSystem'
+import {
+  getLibraryCandlePositions,
+  LIBRARY_FLOATING_BOOKS,
+  LIBRARY_LECTERN_CENTER,
+} from '../castle/LibraryLayout'
+import { COURTYARD_FOUNTAIN_CENTER, COURTYARD_LANTERNS } from '../castle/CourtyardLayout'
 
 export interface LightSourceDescriptor {
   x: number
@@ -25,6 +31,7 @@ export interface CollectLightSourcesParams {
   secretChestOpened?: boolean
   secretWallUnlocked?: boolean
   decor?: RoomArchitecturalDecor
+  artificialLightBoost?: number
 }
 
 function flickerFactor(timeSec: number, speed: number, seedOffset: number): number {
@@ -56,6 +63,7 @@ export function collectRoomLightSources({
   secretChestOpened = false,
   secretWallUnlocked = false,
   decor,
+  artificialLightBoost = 1,
 }: CollectLightSourcesParams): LightSourceDescriptor[] {
   const lights: LightSourceDescriptor[] = []
 
@@ -283,6 +291,66 @@ export function collectRoomLightSources({
         flickerSpeed: 2.2,
       })
     }
+  } else if (roomId === 'central_courtyard') {
+    // Halos quentes nas lanternas de ferro do claustro
+    for (let i = 0; i < COURTYARD_LANTERNS.length; i++) {
+      const lantern = COURTYARD_LANTERNS[i]
+      const flicker = flickerFactor(timeSec, 4.4, i * 0.8)
+      lights.push({
+        x: lantern.x,
+        y: lantern.y - 22,
+        radius: 104 * flicker,
+        color: '#fbbf24',
+        intensity: 0.16,
+        flickerSpeed: 4.4,
+      })
+    }
+    // Brilho azul-celeste refletindo na água da Fonte Arcana
+    lights.push({
+      x: COURTYARD_FOUNTAIN_CENTER.x,
+      y: COURTYARD_FOUNTAIN_CENTER.y,
+      radius: 150 * flickerFactor(timeSec, 2.0, 0.3),
+      color: '#7dd3fc',
+      intensity: 0.15,
+      flickerSpeed: 2.0,
+    })
+  } else if (roomId === 'library') {
+    // Halos quentes sobre os candelabros das mesas de estudo
+    const candles = getLibraryCandlePositions()
+    for (let i = 0; i < candles.length; i++) {
+      const candle = candles[i]
+      const flicker = flickerFactor(timeSec, 4.6, i * 1.1)
+      lights.push({
+        x: candle.x,
+        y: candle.y,
+        radius: 92 * flicker,
+        color: '#fbbf24',
+        intensity: 0.16,
+        flickerSpeed: 4.6,
+      })
+    }
+    // Halo quente sobre o Atril do Grimório
+    lights.push({
+      x: LIBRARY_LECTERN_CENTER.x,
+      y: LIBRARY_LECTERN_CENTER.y,
+      radius: 108 * flickerFactor(timeSec, 2.8, 0.5),
+      color: '#fbbf24',
+      intensity: 0.18,
+      flickerSpeed: 2.8,
+    })
+    // Brilho dourado sutil nos livros encantados flutuantes
+    for (let i = 0; i < LIBRARY_FLOATING_BOOKS.length; i++) {
+      const book = LIBRARY_FLOATING_BOOKS[i]
+      const flicker = flickerFactor(timeSec, 3.2, book.phase)
+      lights.push({
+        x: book.x,
+        y: book.y + Math.sin(timeSec * 2 + book.phase) * 4,
+        radius: 56 * flicker,
+        color: '#fbbf24',
+        intensity: 0.12,
+        flickerSpeed: 3.2,
+      })
+    }
   }
 
   // 2c. Tochas de parede e velas extras da decoração arquitetônica
@@ -340,6 +408,14 @@ export function collectRoomLightSources({
       intensity: boss.enraged ? 0.24 : 0.18,
       flickerSpeed: speed,
     })
+  }
+
+  if (artificialLightBoost > 1.01) {
+    const radiusBoost = 1 + (artificialLightBoost - 1) * 0.25
+    for (let i = 0; i < lights.length; i++) {
+      lights[i].radius *= radiusBoost
+      lights[i].intensity = Math.min(0.45, lights[i].intensity * artificialLightBoost)
+    }
   }
 
   return lights

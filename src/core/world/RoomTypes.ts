@@ -58,6 +58,7 @@ export interface InteractiveProp {
     | 'charms_podium'
     | 'potions_cauldron'
     | 'house_personal_chest'
+    | 'stair_control_pedestal'
   label: string
   bounds: Rect
   interactRadius: number

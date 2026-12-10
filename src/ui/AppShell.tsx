@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { gameAudio } from '../audio/ProceduralAudioEngine'
-import { computeAdaptiveZoom } from '../core/engine/Camera2D'
 import { hydrateWorldFromSaveData, serializeWorldToSaveData } from '../core/persistence/SaveSystem'
 import { CASTLE_ROOMS } from '../core/world/CastleRooms'
 import {
@@ -10,7 +9,12 @@ import {
   loadWorldFromLocalStorage,
   saveWorldToLocalStorage,
 } from '../storage/LocalSaveStorage'
-import { classifyViewport, ENGINE_VERSION } from '../core/version'
+import { classifyViewport } from '../core/version'
+import {
+  computeNextModalState,
+  resolveModalShortcutFromKey,
+  type HudModalId,
+} from '../core/input/KeybindingsConfig'
 import { CanvasShell } from '../render/CanvasShell'
 import type { FrameStats, LocationInfo } from '../render/EngineRunner'
 import { InputAccumulator } from '../core/input/InputAccumulator'
@@ -22,7 +26,17 @@ import { QuestBoardPanel } from './screens/QuestBoardPanel'
 import { RankedDuelPanel, RankedVictoryCard } from './screens/RankedDuelPanel'
 import { AttributeTrainingPanel } from './screens/AttributeTrainingPanel'
 import { WandWorkshopPanel } from './screens/WandWorkshopPanel'
-import { ActiveComboTrialBanner, BossEncounterHud, CombatHud, HudHeader, RoomEntryBanner, SecretTrialHud } from './hud/CombatHud'
+import {
+  ActiveComboTrialBanner,
+  BossEncounterHud,
+  BottomCombatDock,
+  CastleTopRightDock,
+  DuelingArenaBar,
+  RoomEntryBanner,
+  SecretTrialHud,
+} from './hud/CombatHud'
+import { VitalBarsWidget } from './hud/VitalBarsWidget'
+import { TargetFocusFrame } from './hud/TargetFocusFrame'
 import { ComboTrialsModal } from './screens/ComboTrialsModal'
 import { RoomMinimap } from './hud/RoomMinimap'
 import { SecretTrialPanel, SecretTrialVictoryCard } from './screens/SecretTrialPanel'
@@ -30,10 +44,28 @@ import { BossVictoryCard } from './screens/BossVictoryCard'
 import { FastTravelModal } from './screens/FastTravelModal'
 import { GrimoireModal } from './screens/GrimoireModal'
 import { SaveManagerModal } from './screens/SaveManagerModal'
+import { ShortcutsHelpModal } from './screens/ShortcutsHelpModal'
 import { CharacterCreationModal } from './screens/CharacterCreationModal'
 import { TitleOverlay, type SavedJourneySummary } from './screens/TitleOverlay'
 
-const profileLabels = { mobile: 'Mobile', tablet: 'Tablet', desktop: 'Desktop' }
+function getActiveModalId(
+  interaction: LocationInfo['interaction'] | null | undefined,
+  saveModalOpen: boolean,
+  shortcutsModalOpen: boolean,
+): HudModalId | null {
+  if (saveModalOpen) return 'save'
+  if (shortcutsModalOpen) return 'shortcuts_help'
+  if (interaction?.type === 'panel') {
+    switch (interaction.panelKind) {
+      case 'attribute_training': return 'character'
+      case 'wand_bench': return 'wand'
+      case 'grimoire_lectern': return 'grimoire'
+      case 'fast_travel_hearth': return 'map'
+      case 'quest_board': return 'quests'
+    }
+  }
+  return null
+}
 
 function subscribeViewport(onResize: () => void) {
   window.addEventListener('resize', onResize)
@@ -48,6 +80,7 @@ export function AppShell() {
   const viewportWidth = useSyncExternalStore(subscribeViewport, getViewportWidth)
   const profile = classifyViewport(viewportWidth)
   const compactMinimap = viewportWidth < 640
+  const compactMobile = viewportWidth <= 768
   const [input] = useState(() => new InputAccumulator())
   const desktopBinderRef = useRef<DesktopInputBinder | null>(null)
   const [{ world, initialSavedSummary }] = useState(() => {
@@ -70,6 +103,8 @@ export function AppShell() {
   const [creationModalMode, setCreationModalMode] = useState<'new_journey' | 'customize' | null>(null)
   const [lastSavedAtIso, setLastSavedAtIso] = useState<string | null>(initialSavedSummary?.savedAtIso ?? null)
   const [saveModalOpen, setSaveModalOpen] = useState(false)
+  const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false)
+  const [menuDrawerOpen, setMenuDrawerOpen] = useState(false)
   const [muted, setMuted] = useState(() => gameAudio.isMuted())
   const triggerAutoSave = useCallback(() => {
     const saved = saveWorldToLocalStorage(world)
@@ -88,9 +123,8 @@ export function AppShell() {
     }
   }, [input])
   const [forceTouch, setForceTouch] = useState(false)
-  const [stats, setStats] = useState<FrameStats | null>(null)
+  const [, setStats] = useState<FrameStats | null>(null)
   const [location, setLocation] = useState<LocationInfo | null>(null)
-  const zoom = stats?.zoom ?? computeAdaptiveZoom({ width: viewportWidth, height: window.innerHeight })
 
   const clearAllInputs = useCallback(() => {
     desktopBinderRef.current?.reset()
@@ -98,13 +132,104 @@ export function AppShell() {
     input.reset('touch')
   }, [input])
 
+  const activeModal = getActiveModalId(location?.interaction, saveModalOpen, shortcutsModalOpen)
+
+  const applyModalTransition = useCallback((nextModal: string | null) => {
+    clearAllInputs()
+    setMenuDrawerOpen(false)
+    setSaveModalOpen(false)
+    setShortcutsModalOpen(false)
+    if (nextModal === null) {
+      world.closeInteraction()
+      return
+    }
+    gameAudio.playUiCue('button')
+    switch (nextModal) {
+      case 'character':
+        world.openAttributeTraining()
+        break
+      case 'wand':
+        world.openWandWorkshop()
+        break
+      case 'grimoire':
+        world.openGrimoire()
+        break
+      case 'map':
+        world.openFastTravel()
+        break
+      case 'quests':
+        world.openQuestBoard()
+        break
+      case 'save':
+        world.closeInteraction()
+        setSaveModalOpen(true)
+        break
+      case 'shortcuts_help':
+        world.closeInteraction()
+        setShortcutsModalOpen(true)
+        break
+    }
+  }, [clearAllInputs, world])
+
+  const toggleHudModal = useCallback((modal: HudModalId) => {
+    const next = activeModal === modal ? null : modal
+    applyModalTransition(next)
+  }, [activeModal, applyModalTransition])
+
   useEffect(() => {
     clearAllInputs()
-  }, [location?.interaction, saveModalOpen, showTitleOverlay, creationModalMode, clearAllInputs])
+  }, [location?.interaction, saveModalOpen, shortcutsModalOpen, showTitleOverlay, creationModalMode, clearAllInputs])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return
+      if (showTitleOverlay || creationModalMode) return
+      const target = event.target
+      if (
+        target instanceof Element &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || (target as HTMLElement).isContentEditable)
+      ) {
+        return
+      }
+      if (event.code === 'Tab' && !activeModal && !location?.interaction) {
+        event.preventDefault()
+        const nextDeck = world.grimoire.activeDeckId === 'deck_1' ? 'deck_2' : 'deck_1'
+        world.selectSpellDeck(nextDeck)
+        gameAudio.playUiCue('button')
+        triggerAutoSave()
+        return
+      }
+      if (event.code === 'KeyT' && !activeModal && !location?.interaction) {
+        event.preventDefault()
+        world.cycleNextDayPhase()
+        gameAudio.playUiCue('button')
+        return
+      }
+      const action = resolveModalShortcutFromKey(event.code)
+      if (!action) return
+      event.preventDefault()
+      const next = computeNextModalState(activeModal, action)
+      applyModalTransition(next)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [activeModal, applyModalTransition, creationModalMode, location?.interaction, showTitleOverlay, triggerAutoSave, world])
 
   const unlockAudio = useCallback(() => {
     gameAudio.unlockAudio()
   }, [])
+
+  const showTouchControls =
+    !!location &&
+    !showTitleOverlay &&
+    !creationModalMode &&
+    !saveModalOpen &&
+    !shortcutsModalOpen &&
+    !location.interaction &&
+    !location.rankedVictory &&
+    !location.lastBossVictory &&
+    !location.lastSecretTrialVictory &&
+    (forceTouch || profile !== 'desktop')
 
   return (
     <main className="app-shell" onPointerDown={unlockAudio} onKeyDown={unlockAudio}>
@@ -112,61 +237,70 @@ export function AppShell() {
         <CanvasShell world={world} connectInput={connectInput} onStats={setStats} onLocation={setLocation} onAutoSave={triggerAutoSave} />
       </div>
       <div className="hud-layer">
-        {location && !showTitleOverlay && !creationModalMode && !saveModalOpen && !location.interaction && !location.rankedVictory && !location.lastBossVictory && !location.lastSecretTrialVictory && (forceTouch || profile !== 'desktop') && <MobileTouchControls input={input}
-          slots={location.spellSlots} magic={location.vitals.magic} specialCharge={location.vitals.specialCharge}
-          equippedUltimate={location.equippedUltimate}
-          clashActive={location.clashProgress !== null} />}
-        <HudHeader
-          roomName={location?.roomName ?? world.currentRoom.name}
-          roomZoneLabel={location?.roomZoneLabel ?? world.currentRoom.zoneLabel}
-          houseId={location?.houseId ?? world.appearance.houseId}
-          combatPower={location?.combatPower ?? world.wizard.computedStats.combatPower}
-          coins={location?.coins ?? 0}
-          runes={location?.runes ?? 0}
-          readyQuestCount={location?.readyQuestCount ?? 0}
-          muted={muted}
-          forceTouch={forceTouch}
-          statusMeta={`v${ENGINE_VERSION} · ${profileLabels[profile]} · ${stats?.fps ?? '—'} FPS · ${zoom.toFixed(2)}x`}
-          onToggleMute={() => {
-            const nextMuted = gameAudio.toggleMute()
-            setMuted(nextMuted)
-            if (!nextMuted) gameAudio.playUiCue('button')
-          }}
-          onToggleTouch={() => {
-            gameAudio.playUiCue('button')
-            setForceTouch(value => !value)
-          }}
-          onOpenAttributes={() => {
-            gameAudio.playUiCue('button')
-            world.openAttributeTraining()
-          }}
-          onOpenWand={() => {
-            gameAudio.playUiCue('button')
-            world.openWandWorkshop()
-          }}
-          onOpenGrimoire={() => {
-            input.reset('desktop')
-            input.reset('touch')
-            gameAudio.playUiCue('button')
-            world.openGrimoire()
-          }}
-          onOpenQuests={() => {
-            gameAudio.playUiCue('button')
-            world.openQuestBoard()
-          }}
-          onOpenMap={() => {
-            input.reset('desktop')
-            input.reset('touch')
-            gameAudio.playUiCue('button')
-            world.openFastTravel()
-          }}
-          onOpenSave={() => {
-            input.reset('desktop')
-            input.reset('touch')
-            gameAudio.playUiCue('button')
-            setSaveModalOpen(true)
-          }}
-        />
+        {showTouchControls && location && (
+          <MobileTouchControls
+            input={input}
+            slots={location.spellSlots}
+            comboReadySpells={location.comboReadySpells}
+            magic={location.vitals.magic}
+            specialCharge={location.vitals.specialCharge}
+            equippedUltimate={location.equippedUltimate}
+            clashActive={location.clashProgress !== null}
+          />
+        )}
+        <div className="hud-top-bar">
+          {location && (
+            <VitalBarsWidget
+              studentName={location.studentName}
+              houseId={location.houseId}
+              combatPower={location.combatPower}
+              coins={location.coins}
+              runes={location.runes}
+              vitals={location.vitals}
+              activeBuffs={location.activeBuffs}
+              comboTrialActive={location.comboTrials.activeTrialId !== null}
+            />
+          )}
+          {location && (
+            <TargetFocusFrame target={location.focusedTarget} />
+          )}
+          {location && (
+            <CastleTopRightDock
+              roomName={location.roomName}
+              roomZoneLabel={location.roomZoneLabel}
+              houseId={location.houseId}
+              dayNight={location.dayNight}
+              readyQuestCount={location.readyQuestCount}
+              activeModal={activeModal}
+              muted={muted}
+              forceTouch={forceTouch}
+              compactMobile={compactMobile}
+              menuDrawerOpen={menuDrawerOpen}
+              onToggleMenuDrawer={() => setMenuDrawerOpen(v => !v)}
+              onToggleMute={() => {
+                const nextMuted = gameAudio.toggleMute()
+                setMuted(nextMuted)
+                if (!nextMuted) gameAudio.playUiCue('button')
+              }}
+              onToggleTouch={() => {
+                gameAudio.playUiCue('button')
+                setForceTouch(value => !value)
+              }}
+              onCycleDayPhase={() => {
+                world.cycleNextDayPhase()
+                gameAudio.playUiCue('button')
+              }}
+              onOpenModal={toggleHudModal}
+              minimap={
+                <RoomMinimap
+                  world={world}
+                  compact={compactMinimap}
+                  roomName={location.roomName}
+                />
+              }
+            />
+          )}
+        </div>
         {location && (
           <RoomEntryBanner
             roomId={location.currentRoomId}
@@ -174,35 +308,46 @@ export function AppShell() {
             roomZoneLabel={location.roomZoneLabel}
           />
         )}
-        <div className="hud-subrow">
-          {location && <CombatHud {...location.vitals} equippedUltimate={location.equippedUltimate} slots={!forceTouch && profile === 'desktop' ? location.spellSlots : undefined}
-            deck={world.currentRoomId === 'dueling_club' ? 'arena' : undefined}
-            activeDeckLabel={location.activeDeckId === 'deck_1' ? 'Deck I' : 'Deck II'}
-            duelingMode={location.duelingMode} duelFinished={location.duelFinished}
+        {location?.stairShiftNotice && (
+          <div className="room-entry-banner" role="status" aria-live="polite">
+            <strong>{location.stairShiftNotice}</strong>
+          </div>
+        )}
+        {location && world.currentRoomId === 'dueling_club' && (
+          <DuelingArenaBar
+            duelingMode={location.duelingMode}
+            duelFinished={location.duelFinished}
             rankedActive={world.rankedLadder.activeRank !== null}
             rivalName={world.rival ? world.rival.name + ' · ' + world.rival.title : undefined}
-            onRanking={() => { gameAudio.playUiCue('button'); world.openRankedLadder() }}
-            onComboTrials={() => { gameAudio.playUiCue('button'); world.openComboTrials() }}
             telemetry={location.telemetry}
             onMode={mode => {
               gameAudio.playUiCue('button')
               if (mode === 'rival' && world.rankedLadder.activeRank !== null) world.startRankedDuel(world.rankedLadder.activeRank)
               else world.setDuelingMode(mode)
             }}
-            clashProgress={location.clashProgress} onTrain={() => { gameAudio.playUiCue('upgrade'); world.fillTrainingSpecial() }}
+            onRanking={() => { gameAudio.playUiCue('button'); world.openRankedLadder() }}
+            onComboTrials={() => { gameAudio.playUiCue('button'); world.openComboTrials() }}
+            onTrain={() => { gameAudio.playUiCue('upgrade'); world.fillTrainingSpecial() }}
+          />
+        )}
+        {location && !forceTouch && profile === 'desktop' && !showTitleOverlay && !creationModalMode && (
+          <BottomCombatDock
+            slots={location.spellSlots}
+            comboReadySpells={location.comboReadySpells}
+            magic={location.vitals.magic}
+            specialCharge={location.vitals.specialCharge}
+            dashCooldownRemaining={location.vitals.dashCooldownRemaining}
+            equippedUltimate={location.equippedUltimate}
+            activeDeckLabel={location.activeDeckId === 'deck_1' ? 'Deck I' : 'Deck II'}
+            clashProgress={location.clashProgress}
+            hudMode={location.hudMode}
             onSwitchDeck={() => {
               gameAudio.playUiCue('button')
               world.selectSpellDeck(location.activeDeckId === 'deck_1' ? 'deck_2' : 'deck_1')
               triggerAutoSave()
-            }} />}
-          {location && (
-            <RoomMinimap
-              world={world}
-              compact={compactMinimap}
-              roomName={location.roomName}
-            />
-          )}
-        </div>
+            }}
+          />
+        )}
         {location?.comboTrials.activeTrialId && (
           <ActiveComboTrialBanner
             progress={location.comboTrials}
@@ -342,6 +487,14 @@ export function AppShell() {
                 }}
                 onClose={() => world.closeInteraction()} /> : undefined}
           onInteract={() => input.triggerInteract()} onClose={() => world.closeInteraction()} />}
+        {shortcutsModalOpen && (
+          <ShortcutsHelpModal
+            onClose={() => {
+              clearAllInputs()
+              setShortcutsModalOpen(false)
+            }}
+          />
+        )}
         {saveModalOpen && location && (
           <SaveManagerModal
             savedAtIso={lastSavedAtIso}

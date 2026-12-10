@@ -1,4 +1,5 @@
 import { ACADEMY_HOUSES, type AcademyHouseId } from '../core/character/HouseSystem'
+import type { DayNightSnapshot } from '../core/world/DayNightCycleSystem'
 import type { InteractiveProp, RoomDefinition } from '../core/world/RoomTypes'
 import type { WallCollider } from '../core/physics/Collision'
 import type { WorldManager } from '../core/world/WorldManager'
@@ -7,6 +8,9 @@ import { drawOriginRune } from './GridRenderer'
 import { drawTrainingDummy } from './WizardRenderer'
 import { getRoomVisualTheme, type RoomVisualTheme } from './tiles/RoomThemeConfig'
 import { getAnimatedWaterTile, getRoomFloorTile, getRoomWallTile, pickFloorTileVariant, ROOM_TILE_SIZE } from './tiles/RoomTileAtlas'
+import { renderMovingStaircaseRoom } from './castle/StaircaseRenderer'
+import { renderRoomInteriorDetails } from './castle/RoomDetailsRenderer'
+import { drawArcaneFountain } from './castle/CourtyardFurnitureAtlas'
 import {
   drawAlchemyBench,
   drawCanopyBed,
@@ -27,41 +31,7 @@ function disc(ctx: CanvasRenderingContext2D, x: number, y: number, radius: numbe
   ctx.fill()
 }
 
-function drawFountain(ctx: CanvasRenderingContext2D) {
-  disc(ctx, 0, 0, 49, '#9baba0')
-  disc(ctx, 0, 0, 45, '#445e62')
-  const water = ctx.createRadialGradient(-5, -9, 3, 0, 0, 42)
-  water.addColorStop(0, '#81ada8')
-  water.addColorStop(0.65, '#416f74')
-  water.addColorStop(1, '#294952')
-  ctx.fillStyle = water
-  ctx.beginPath()
-  ctx.arc(0, 0, 41, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.strokeStyle = '#9bc8bd'
-  for (const radius of [20, 31, 36]) {
-    ctx.beginPath()
-    ctx.ellipse(0, 1, radius, radius * 0.86, -0.2, radius, radius + 3.9)
-    ctx.stroke()
-  }
-  disc(ctx, 0, 2, 13, '#778c85')
-  ctx.fillStyle = '#d0c9a2'
-  ctx.beginPath()
-  ctx.moveTo(0, -24)
-  ctx.lineTo(8, -4)
-  ctx.lineTo(0, 9)
-  ctx.lineTo(-8, -4)
-  ctx.closePath()
-  ctx.fill()
-  ctx.fillStyle = '#9d997e'
-  ctx.beginPath()
-  ctx.moveTo(0, -24)
-  ctx.lineTo(8, -4)
-  ctx.lineTo(0, 9)
-  ctx.fill()
-}
-
-type RoomVisualState = Pick<WorldManager, 'combatTargets' | 'currentRoomId' | 'lockedTargetId' | 'secretWallUnlocked' | 'secretChestOpened'>
+type RoomVisualState = Pick<WorldManager, 'combatTargets' | 'currentRoomId' | 'lockedTargetId' | 'secretWallUnlocked' | 'secretChestOpened' | 'movingStaircase'>
 
 function drawMonitor(ctx: CanvasRenderingContext2D) {
   ctx.fillStyle = '#305958'
@@ -116,9 +86,14 @@ function drawProp(
   const cy = y + height / 2
   ctx.save()
   if (near) {
-    ctx.strokeStyle = '#dfcc9b'
-    ctx.lineWidth = 1.5
-    ctx.strokeRect(x - 5, y - 5, width + 10, height + 10)
+    // Halo dourado suave no piso (sem wireframe quadrado)
+    const ring = ctx.createRadialGradient(cx, cy + height * 0.25, 4, cx, cy + height * 0.25, Math.max(width, height) * 0.72)
+    ring.addColorStop(0, 'rgba(253, 224, 71, 0.28)')
+    ring.addColorStop(1, 'rgba(253, 224, 71, 0)')
+    ctx.fillStyle = ring
+    ctx.beginPath()
+    ctx.ellipse(cx, cy + height * 0.25, width * 0.72, height * 0.52, 0, 0, Math.PI * 2)
+    ctx.fill()
   }
   if (drawPixelProp(ctx, prop, state, timeSec)) {
     ctx.restore()
@@ -212,18 +187,218 @@ function drawProp(
 
 const PERIMETER_IDS = new Set(['north', 'south', 'west', 'east'])
 
+function drawPerimeterArchitecture(
+  ctx: CanvasRenderingContext2D,
+  room: RoomDefinition,
+  theme: RoomVisualTheme,
+  dayNight?: DayNightSnapshot,
+) {
+  const { width, height } = room.size
+  const left = -width / 2
+  const top = -height / 2
+  const right = width / 2
+  const bottom = height / 2
+  const skyTop = dayNight?.skyTopColor ?? '#2864b4'
+  const skyHorizon = dayNight?.skyHorizonColor ?? '#8cc8f2'
+  const winColor = dayNight?.windowLightColor ?? '#fef3c7'
+  const winAlpha = dayNight?.windowLightAlpha ?? 0.16
+
+  ctx.save()
+  if (theme.enclosureKind === 'open_exterior') {
+    if (room.id === 'herbology_greenhouse') {
+      // Moldura arquitetônica de ferro forjado e vidro da estufa (sem wireframe neon)
+      ctx.fillStyle = 'rgba(110, 231, 183, 0.14)'
+      ctx.fillRect(left, top, width, 16)
+      ctx.fillRect(left, bottom - 16, width, 16)
+      ctx.fillRect(left, top, 16, height)
+      ctx.fillRect(right - 16, top, 16, height)
+      ctx.fillStyle = '#2d4a42'
+      for (let x = left + 80; x < right; x += 120) {
+        ctx.fillRect(x, top, 8, 16)
+        ctx.fillRect(x, bottom - 16, 8, 16)
+      }
+    } else if (room.id === 'black_lake_bridge') {
+      // Muretas 2.5D de pedra esculpida na margem oeste (entrada da ponte)
+      ctx.fillStyle = '#3b4252'
+      ctx.fillRect(left, top, 24, height)
+      ctx.fillStyle = '#64748b'
+      ctx.fillRect(left + 4, top, 14, height)
+    } else {
+      // Jardins: arbustos naturais e pedras orgânicas contornando a clareira
+      for (let x = left + 24; x <= right - 24; x += 72) {
+        for (const by of [top + 10, bottom - 10]) {
+          const overlaps = room.portals.some(p => Math.abs(p.bounds.x + p.bounds.width / 2 - x) < 76 && Math.abs(p.bounds.y - by) < 50)
+          if (overlaps) continue
+          ctx.fillStyle = '#112e1d'
+          ctx.beginPath()
+          ctx.arc(x, by, 18, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.fillStyle = '#1e4d32'
+          ctx.beginPath()
+          ctx.arc(x - 3, by - 3, 12, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      }
+      for (let y = top + 64; y <= bottom - 64; y += 72) {
+        for (const bx of [left + 10, right - 10]) {
+          const overlaps = room.portals.some(p => Math.abs(p.bounds.y + p.bounds.height / 2 - y) < 76 && Math.abs(p.bounds.x - bx) < 50)
+          if (overlaps) continue
+          ctx.fillStyle = '#112e1d'
+          ctx.beginPath()
+          ctx.arc(bx, y, 18, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.fillStyle = '#1e4d32'
+          ctx.beginPath()
+          ctx.arc(bx - 3, y - 3, 12, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      }
+    }
+  } else if (theme.enclosureKind === 'open_courtyard') {
+    // Claustro gótico de pedra: faixa 2.5D com pilares espaçados, arcos sombreados e lanternas de ferro
+    ctx.fillStyle = theme.wallFaceColor
+    ctx.fillRect(left, top, width, 26)
+    ctx.fillRect(left, bottom - 26, width, 26)
+    ctx.fillRect(left, top, 26, height)
+    ctx.fillRect(right - 26, top, 26, height)
+    ctx.fillStyle = theme.wallTopColor
+    ctx.fillRect(left + 4, top + 2, width - 8, 10)
+    ctx.fillRect(left + 4, bottom - 24, width - 8, 10)
+    ctx.fillRect(left + 4, top + 2, 10, height - 4)
+    ctx.fillRect(right - 14, top + 2, 10, height - 4)
+    // Arcos sombreados entre os pilares
+    ctx.fillStyle = '#1a1713'
+    for (let x = left + 126; x < right - 100; x += 140) {
+      ctx.beginPath()
+      ctx.ellipse(x, top + 26, 52, 15, 0, Math.PI, Math.PI * 2)
+      ctx.fill()
+      ctx.beginPath()
+      ctx.ellipse(x, bottom - 26, 52, 15, 0, 0, Math.PI)
+      ctx.fill()
+    }
+    for (let y = top + 126; y < bottom - 100; y += 140) {
+      ctx.beginPath()
+      ctx.ellipse(left + 26, y, 15, 52, 0, -Math.PI / 2, Math.PI / 2)
+      ctx.fill()
+      ctx.beginPath()
+      ctx.ellipse(right - 26, y, 15, 52, 0, Math.PI / 2, Math.PI * 1.5)
+      ctx.fill()
+    }
+    // Pilares com capitel e lanterna de ferro
+    for (let x = left + 56; x <= right - 56; x += 140) {
+      for (const py of [top, bottom - 26]) {
+        ctx.fillStyle = '#6b655a'
+        ctx.fillRect(x - 11, py, 22, 26)
+        ctx.fillStyle = '#a39a86'
+        ctx.fillRect(x - 11, py, 22, 4)
+        ctx.fillStyle = '#403c35'
+        ctx.fillRect(x + 6, py + 4, 5, 22)
+        ctx.fillStyle = theme.wallTrimColor
+        ctx.fillRect(x - 3, py + 9, 6, 8)
+        ctx.fillStyle = '#fde68a'
+        ctx.fillRect(x - 2, py + 11, 4, 4)
+      }
+    }
+    for (let y = top + 56; y <= bottom - 56; y += 140) {
+      for (const px of [left, right - 26]) {
+        ctx.fillStyle = '#6b655a'
+        ctx.fillRect(px, y - 11, 26, 22)
+        ctx.fillStyle = '#a39a86'
+        ctx.fillRect(px, y - 11, 4, 22)
+      }
+    }
+  } else if (theme.enclosureKind === 'windowed_interior') {
+    // Parede externa grossa 2.5D de pedra de corte arquitetônico + vitrais e janelões góticos
+    ctx.fillStyle = theme.wallFaceColor
+    ctx.fillRect(left - 6, top - 6, width + 12, 30)
+    ctx.fillRect(left - 6, bottom - 24, width + 12, 30)
+    ctx.fillRect(left - 6, top - 6, 30, height + 12)
+    ctx.fillRect(right - 24, top - 6, 30, height + 12)
+
+    ctx.fillStyle = theme.wallTopColor
+    ctx.fillRect(left, top, width, 16)
+    ctx.fillRect(left, bottom - 18, width, 16)
+    ctx.fillRect(left, top, 16, height)
+    ctx.fillRect(right - 18, top, 16, height)
+
+    const winGrad = ctx.createLinearGradient(0, top, 0, top + 20)
+    winGrad.addColorStop(0, skyTop)
+    winGrad.addColorStop(1, skyHorizon)
+
+    // Janelões góticos espaçados na parede norte com feixes diagonais de luz natural no piso
+    const spacing = 180
+    for (let wx = left + 120; wx <= right - 120; wx += spacing) {
+      const overlapsPortal = room.portals.some(
+        p => p.bounds.y < top + 60 && Math.abs(p.bounds.x + p.bounds.width / 2 - wx) < 88,
+      )
+      if (overlapsPortal) continue
+
+      ctx.fillStyle = winGrad
+      ctx.fillRect(wx - 28, top + 4, 56, 16)
+      ctx.fillStyle = '#d4a756'
+      ctx.fillRect(wx - 2, top + 4, 4, 16)
+      ctx.fillRect(wx - 28, top + 4, 56, 2)
+
+      if (winAlpha > 0.01) {
+        ctx.save()
+        ctx.globalCompositeOperation = 'lighter'
+        const beamGrad = ctx.createLinearGradient(wx, top + 22, wx + 54, top + 210)
+        beamGrad.addColorStop(0, winColor)
+        beamGrad.addColorStop(1, 'rgba(0, 0, 0, 0)')
+        ctx.globalAlpha = winAlpha
+        ctx.fillStyle = beamGrad
+        ctx.beginPath()
+        ctx.moveTo(wx - 26, top + 22)
+        ctx.lineTo(wx + 26, top + 22)
+        ctx.lineTo(wx + 82, top + 210)
+        ctx.lineTo(wx + 14, top + 210)
+        ctx.closePath()
+        ctx.fill()
+        ctx.restore()
+      }
+    }
+  } else {
+    // subterranean_aquatic: beiradas de pedra esculpida 2.5D + janelas submersas iluminadas
+    ctx.fillStyle = theme.wallFaceColor
+    ctx.fillRect(left - 4, top - 4, width + 8, 28)
+    ctx.fillRect(left - 4, bottom - 24, width + 8, 28)
+    ctx.fillRect(left - 4, top - 4, 28, height + 8)
+    ctx.fillRect(right - 24, top - 4, 28, height + 8)
+    ctx.fillStyle = theme.wallTopColor
+    ctx.fillRect(left, top, width, 14)
+    ctx.fillRect(left, bottom - 16, width, 14)
+    ctx.fillRect(left, top, 14, height)
+    ctx.fillRect(right - 16, top, 14, height)
+    for (let wx = left + 160; wx <= right - 160; wx += 220) {
+      const overlapsPortal = room.portals.some(
+        p => p.bounds.y < top + 60 && Math.abs(p.bounds.x + p.bounds.width / 2 - wx) < 88,
+      )
+      if (overlapsPortal) continue
+      ctx.fillStyle = '#064e3b'
+      ctx.fillRect(wx - 26, top + 5, 52, 14)
+      ctx.fillStyle = '#10b981'
+      ctx.globalAlpha = 0.65
+      ctx.fillRect(wx - 22, top + 7, 44, 10)
+      ctx.globalAlpha = 1
+    }
+  }
+  ctx.restore()
+}
+
 function drawTiledWalls(
   ctx: CanvasRenderingContext2D,
   room: RoomDefinition,
   walls: WallCollider[],
   theme: RoomVisualTheme,
   timeSec: number,
+  dayNight?: DayNightSnapshot,
 ) {
-  const perimeterTile = getRoomWallTile(room.id, 'perimeter')
+  drawPerimeterArchitecture(ctx, room, theme, dayNight)
   const pillarTile = getRoomWallTile(room.id, 'pillar')
 
   for (const wall of walls) {
-    if (wall.id.startsWith('water-')) continue
+    if (PERIMETER_IDS.has(wall.id) || wall.id.startsWith('water-')) continue
+    if (room.id === 'central_courtyard' && wall.id === 'fountain') continue
     const { x, y, width, height } = wall.bounds
     if (wall.id.startsWith('tree-')) {
       drawPixelTree(ctx, wall.bounds)
@@ -257,7 +432,7 @@ function drawTiledWalls(
       drawHouseArmchair(ctx, wall.bounds, wall.tag.replace('house_armchair_', '') as AcademyHouseId)
       continue
     }
-    const tile = PERIMETER_IDS.has(wall.id) ? perimeterTile : pillarTile
+    const tile = pillarTile
     ctx.save()
     ctx.fillStyle = 'rgba(6, 10, 18, 0.5)'
     ctx.fillRect(x + 3, y + 5, width, height)
@@ -267,9 +442,16 @@ function drawTiledWalls(
     ctx.clip()
     ctx.imageSmoothingEnabled = false
     if (tile) {
-      for (let ty = y; ty < y + height; ty += ROOM_TILE_SIZE) {
+      if (room.id === 'library') {
+        // Estantes altas: um tile por módulo, esticado à altura exata do hitbox
         for (let tx = x; tx < x + width; tx += ROOM_TILE_SIZE) {
-          ctx.drawImage(tile, tx, ty, ROOM_TILE_SIZE, ROOM_TILE_SIZE)
+          ctx.drawImage(tile, 0, 0, ROOM_TILE_SIZE, ROOM_TILE_SIZE, tx, y, ROOM_TILE_SIZE, height)
+        }
+      } else {
+        for (let ty = y; ty < y + height; ty += ROOM_TILE_SIZE) {
+          for (let tx = x; tx < x + width; tx += ROOM_TILE_SIZE) {
+            ctx.drawImage(tile, tx, ty, ROOM_TILE_SIZE, ROOM_TILE_SIZE)
+          }
         }
       }
     } else {
@@ -277,10 +459,6 @@ function drawTiledWalls(
       ctx.fillRect(x, y, width, height)
     }
     ctx.restore()
-
-    ctx.strokeStyle = theme.wallTrimColor
-    ctx.lineWidth = 1
-    ctx.strokeRect(x + 0.5, y + 0.5, width - 1, height - 1)
   }
 }
 
@@ -294,21 +472,10 @@ function drawRoomArchitecturalMarkings(
   ctx.save()
   ctx.strokeStyle = theme.arenaBorderColor
   ctx.lineWidth = 2
-  ctx.globalAlpha = 0.55
-  ctx.strokeRect(bounds.x + 44, bounds.y + 44, width - 88, height - 88)
+  ctx.globalAlpha = 0.45
 
   if (room.id === 'central_courtyard') {
-    for (const side of [-84, 84]) {
-      ctx.beginPath()
-      ctx.moveTo(side, bounds.y + 24)
-      ctx.lineTo(side, -84)
-      ctx.moveTo(bounds.x + 24, side)
-      ctx.lineTo(-84, side)
-      ctx.moveTo(84, side)
-      ctx.lineTo(-bounds.x - 24, side)
-      ctx.stroke()
-    }
-    ctx.strokeRect(-84, -84, 168, 168)
+    // Calçamento, praça, canteiros e vegetação são desenhados em CourtyardFurnitureAtlas
   } else if (room.id === 'dueling_club') {
     ctx.strokeRect(-320, -210, 640, 420)
     ctx.beginPath()
@@ -316,13 +483,6 @@ function drawRoomArchitecturalMarkings(
     ctx.stroke()
     ctx.globalAlpha = 0.85
     drawOriginRune(ctx)
-  } else if (room.id === 'library') {
-    ctx.globalAlpha = 0.88
-    ctx.fillStyle = theme.floorAltColor
-    ctx.fillRect(-260, -72, 620, 144)
-    ctx.strokeStyle = theme.arenaBorderColor
-    ctx.lineWidth = 2
-    ctx.strokeRect(-256, -68, 612, 136)
   } else if (room.id === 'boss_sanctum') {
     ctx.globalAlpha = 0.45
     ctx.beginPath()
@@ -339,32 +499,46 @@ function drawRoomArchitecturalMarkings(
       ctx.stroke()
     }
   } else if (room.id === 'castle_grounds') {
-    // Caminhos de pedra cruzando os jardins
-    ctx.globalAlpha = 0.48
-    ctx.fillStyle = '#252f38'
+    // Caminhos orgânicos de terra/pedra batida cruzando os jardins
+    ctx.globalAlpha = 0.52
+    ctx.fillStyle = '#3d3328'
     ctx.fillRect(-52, bounds.y + 24, 104, height - 48)
     ctx.fillRect(bounds.x + 24, -52, width - 48, 104)
   } else if (room.id === 'black_lake_bridge') {
-    // Pier de madeira ao sul da ponte
-    ctx.globalAlpha = 0.95
-    ctx.fillStyle = '#4c3424'
+    // Pier de madeira 2.5D ao sul da ponte com sombra na água
+    ctx.globalAlpha = 1
+    ctx.fillStyle = 'rgba(4, 10, 20, 0.45)'
+    ctx.fillRect(246, 122, 122, 162)
+    ctx.fillStyle = '#5c3f2b'
     ctx.fillRect(240, 116, 120, 160)
-    ctx.strokeStyle = '#7c553b'
-    ctx.lineWidth = 2
-    ctx.strokeRect(241, 116, 118, 159)
-    ctx.strokeStyle = '#2e1e14'
-    ctx.lineWidth = 1
+    ctx.fillStyle = '#7c553b'
+    ctx.fillRect(242, 118, 116, 6)
+    ctx.fillStyle = '#2e1e14'
     for (let py = 132; py < 276; py += 16) {
-      ctx.beginPath()
-      ctx.moveTo(240, py)
-      ctx.lineTo(360, py)
-      ctx.stroke()
+      ctx.fillRect(240, py, 120, 2)
     }
-    // Parapeitos de pedra da ponte
-    ctx.fillStyle = '#475569'
-    ctx.fillRect(-420, -122, 1036, 8)
-    ctx.fillRect(-420, 114, 660, 8)
-    ctx.fillRect(360, 114, 256, 8)
+    // Muretas 2.5D de pedra esculpida da ponte + pilares + sombra projetada na água
+    const drawParapet = (px: number, py: number, pw: number, shadowBelow: boolean) => {
+      // Sombra projetada na água
+      ctx.fillStyle = 'rgba(4, 10, 20, 0.48)'
+      ctx.fillRect(px, shadowBelow ? py + 12 : py - 8, pw, 10)
+      // Face frontal 2.5D
+      ctx.fillStyle = '#3b4252'
+      ctx.fillRect(px, py, pw, 14)
+      // Topo iluminado de calcário
+      ctx.fillStyle = '#7b88a1'
+      ctx.fillRect(px, py, pw, 6)
+      // Pilares espaçados
+      for (let x = px + 8; x < px + pw - 16; x += 110) {
+        ctx.fillStyle = '#4c566a'
+        ctx.fillRect(x, py - 3, 18, 20)
+        ctx.fillStyle = '#9aa5ba'
+        ctx.fillRect(x + 2, py - 2, 14, 7)
+      }
+    }
+    drawParapet(-420, -126, 1036, false)
+    drawParapet(-420, 114, 660, true)
+    drawParapet(360, 114, 256, true)
   } else if (room.id === 'great_hall') {
     // Passadeira cerimonial dourada no corredor central
     ctx.globalAlpha = 0.35
@@ -462,9 +636,6 @@ function drawAnimatedWaterZones(
       ctx.fillRect(zone.x, zone.y, zone.width, zone.height)
     }
     ctx.restore()
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)'
-    ctx.lineWidth = 2
-    ctx.strokeRect(zone.x + 1, zone.y + 1, zone.width - 2, zone.height - 2)
   }
   ctx.restore()
 }
@@ -473,6 +644,8 @@ export interface RoomRenderOptions {
   cameraPosition?: Vector2D
   viewport?: Size
   timeSec?: number
+  dayNight?: DayNightSnapshot
+  wizardPosition?: Vector2D
 }
 
 export function renderRoom(
@@ -488,55 +661,60 @@ export function renderRoom(
   const bounds = { x: -width / 2, y: -height / 2, width, height }
   const timeSec = options.timeSec ?? 0
 
-  // 1. Piso pixel-art 32x32 com frustum culling baseado na câmera + viewport
-  const tile0 = getRoomFloorTile(room.id, 0)
-  const tile1 = getRoomFloorTile(room.id, 1)
+  // 1. Piso pixel-art 32x32 (ou Escadaria Monumental 2.5D com abismo e lances móveis)
+  if (room.id === 'grand_staircase') {
+    renderMovingStaircaseRoom(ctx, room, state.movingStaircase, timeSec)
+  } else {
+    const tile0 = getRoomFloorTile(room.id, 0)
+    const tile1 = getRoomFloorTile(room.id, 1)
 
-  ctx.save()
-  ctx.beginPath()
-  ctx.rect(bounds.x, bounds.y, width, height)
-  ctx.clip()
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(bounds.x, bounds.y, width, height)
+    ctx.clip()
 
-  ctx.fillStyle = theme.floorBaseColor
-  ctx.fillRect(bounds.x, bounds.y, width, height)
+    ctx.fillStyle = theme.floorBaseColor
+    ctx.fillRect(bounds.x, bounds.y, width, height)
 
-  if (tile0 && tile1) {
-    const cam = options.cameraPosition ?? { x: 0, y: 0 }
-    const vp = options.viewport ?? { width, height }
-    const safeZoom = Math.max(0.25, zoom)
-    const halfW = vp.width / (2 * safeZoom) + ROOM_TILE_SIZE
-    const halfH = vp.height / (2 * safeZoom) + ROOM_TILE_SIZE
-    const minX = Math.max(bounds.x, cam.x - halfW)
-    const maxX = Math.min(bounds.x + width, cam.x + halfW)
-    const minY = Math.max(bounds.y, cam.y - halfH)
-    const maxY = Math.min(bounds.y + height, cam.y + halfH)
+    if (tile0 && tile1) {
+      const cam = options.cameraPosition ?? { x: 0, y: 0 }
+      const vp = options.viewport ?? { width, height }
+      const safeZoom = Math.max(0.25, zoom)
+      const halfW = vp.width / (2 * safeZoom) + ROOM_TILE_SIZE
+      const halfH = vp.height / (2 * safeZoom) + ROOM_TILE_SIZE
+      const minX = Math.max(bounds.x, cam.x - halfW)
+      const maxX = Math.min(bounds.x + width, cam.x + halfW)
+      const minY = Math.max(bounds.y, cam.y - halfH)
+      const maxY = Math.min(bounds.y + height, cam.y + halfH)
 
-    const startTx = Math.floor(minX / ROOM_TILE_SIZE)
-    const endTx = Math.floor((maxX - 1) / ROOM_TILE_SIZE)
-    const startTy = Math.floor(minY / ROOM_TILE_SIZE)
-    const endTy = Math.floor((maxY - 1) / ROOM_TILE_SIZE)
+      const startTx = Math.floor(minX / ROOM_TILE_SIZE)
+      const endTx = Math.floor((maxX - 1) / ROOM_TILE_SIZE)
+      const startTy = Math.floor(minY / ROOM_TILE_SIZE)
+      const endTy = Math.floor((maxY - 1) / ROOM_TILE_SIZE)
 
-    ctx.imageSmoothingEnabled = false
-    for (let ty = startTy; ty <= endTy; ty++) {
-      for (let tx = startTx; tx <= endTx; tx++) {
-        const tile = pickFloorTileVariant(tx, ty) === 1 ? tile1 : tile0
-        ctx.drawImage(tile, tx * ROOM_TILE_SIZE, ty * ROOM_TILE_SIZE, ROOM_TILE_SIZE, ROOM_TILE_SIZE)
+      ctx.imageSmoothingEnabled = false
+      for (let ty = startTy; ty <= endTy; ty++) {
+        for (let tx = startTx; tx <= endTx; tx++) {
+          const tile = pickFloorTileVariant(tx, ty) === 1 ? tile1 : tile0
+          ctx.drawImage(tile, tx * ROOM_TILE_SIZE, ty * ROOM_TILE_SIZE, ROOM_TILE_SIZE, ROOM_TILE_SIZE)
+        }
       }
     }
+    ctx.restore()
   }
-  ctx.restore()
 
-  // 2. Regiões de água animada (Lago Negro) e marcações arquitetônicas centrais
+  // 2. Regiões de água animada (Lago Negro), marcações arquitetônicas e detalhamento interno das 16+ salas
   drawAnimatedWaterZones(ctx, room, timeSec)
   drawRoomArchitecturalMarkings(ctx, room, theme)
+  renderRoomInteriorDetails(ctx, room, timeSec)
 
-  // 3. Paredes externas e pilares 2.5D alinhados ao hitbox exato
-  drawTiledWalls(ctx, room, room.walls, theme, timeSec)
-  if (room.id === 'central_courtyard') drawFountain(ctx)
+  // 3. Bordas arquitetônicas abertas / janelões e obstáculos internos 2.5D
+  drawTiledWalls(ctx, room, room.walls, theme, timeSec, options.dayNight)
+  if (room.id === 'central_courtyard') drawArcaneFountain(ctx, timeSec)
 
-  // 4. Portais e props interativos pixel-art
+  // 4. Portais integrados ao cenário e props interativos pixel-art
   for (const door of room.portals) {
-    drawDirectionalPortal(ctx, door, theme.arenaBorderColor, zoom, timeSec)
+    drawDirectionalPortal(ctx, door, theme.arenaBorderColor, zoom, timeSec, options.wizardPosition, room.id)
   }
   for (const prop of room.props) {
     drawProp(ctx, prop, prop === nearby, state, theme, timeSec)

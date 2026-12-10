@@ -246,7 +246,8 @@ export function resolveRoomArchitecturalDecor(room: RoomDefinition): RoomArchite
       })
     })
   } else if (room.id === 'library') {
-    const xs = [-310, -110, 110, 310]
+    // Centralizados nos pilares de parede entre os janelões (janelas em x = -330, -150, 30, 210)
+    const xs = [-240, -60, 120, 300]
     xs.forEach((x, idx) => {
       animatedPortraits.push({
         x,

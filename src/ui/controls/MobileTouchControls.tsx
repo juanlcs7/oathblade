@@ -4,7 +4,7 @@ import { spellActions, type InputAction } from '../../core/input/InputState'
 import type { Vector2D } from '../../shared/types'
 import type { LocationInfo } from '../../render/EngineRunner'
 import { SpellLabel } from '../hud/SpellLabel'
-import { SPELLS } from '../../core/combat/Spells'
+import { SPELLS, type SpellId } from '../../core/combat/Spells'
 import { ULTIMATE_CATALOG, type UltimateId } from '../../core/combat/UltimateSystem'
 
 const RADIUS = 56
@@ -29,8 +29,8 @@ interface Gesture {
 const isSpell = (control: Control) => control.startsWith('spell')
 const aims = (control: Control) => control === 'primary' || isSpell(control)
 
-export function MobileTouchControls({ input, slots, magic, specialCharge, equippedUltimate, clashActive }: {
-  input: InputAccumulator; slots: LocationInfo['spellSlots']; magic: number; specialCharge: number; equippedUltimate: UltimateId; clashActive: boolean
+export function MobileTouchControls({ input, slots, comboReadySpells = [], magic, specialCharge, equippedUltimate, clashActive }: {
+  input: InputAccumulator; slots: LocationInfo['spellSlots']; comboReadySpells?: readonly SpellId[]; magic: number; specialCharge: number; equippedUltimate: UltimateId; clashActive: boolean
 }) {
   const gestures = useRef(new Map<number, Gesture>())
   const [stick, setStick] = useState<{ origin: Vector2D; offset: Vector2D } | null>(null)
@@ -150,8 +150,9 @@ export function MobileTouchControls({ input, slots, magic, specialCharge, equipp
               : label
           const displayText =
             action === 'ultimate' && specialCharge >= 100 ? ultDef.shortName : text
+          const isCombo = Boolean(slot && comboReadySpells.includes(slot.id))
           return (
-          <button type="button" key={action} className={`action-button action-${action}`}
+          <button type="button" key={action} className={`action-button action-${action}${isCombo ? ' combo-ready' : ''}`}
             style={slot ? { borderColor: SPELLS[slot.id].color } : undefined}
             data-ready={action === 'ultimate' && specialCharge >= 100} data-held={buttonAngles.has(action)} aria-label={name} title={name}
             onPointerDown={event => start(event, action)} {...handlers}
@@ -160,6 +161,7 @@ export function MobileTouchControls({ input, slots, magic, specialCharge, equipp
               input.setAction(action, true, 'touch')
               input.setAction(action, false, 'touch')
             }}>
+            {isCombo && <span className="combo-badge">COMBO!</span>}
             {action === 'primary' && <span aria-hidden="true">✧</span>}
             {slot ? <SpellLabel {...slot} magic={magic} /> : displayText}
             {buttonAngles.get(action) != null && <i aria-hidden="true" className="touch-aim"

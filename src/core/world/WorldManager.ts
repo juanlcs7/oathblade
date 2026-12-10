@@ -52,6 +52,20 @@ import type { ElementalReactionId } from '../combat/ElementalReactions'
 import type { PlayerInputFrame } from '../input/InputState'
 import { resolveWizardCollisions, type WallCollider } from '../physics/Collision'
 import { CASTLE_ROOMS } from './CastleRooms'
+import {
+  advanceDayNightTime,
+  evaluateDayNightSnapshot,
+  getNextDayPhaseTime,
+  INITIAL_WORLD_TIME_NORMALIZED,
+  type DayNightSnapshot,
+} from './DayNightCycleSystem'
+import {
+  createInitialMovingStaircaseState,
+  isPointSupportedByStaircase,
+  triggerManualStairShift,
+  updateMovingStaircase,
+  type MovingStaircaseState,
+} from './MovingStaircaseSystem'
 import { ATTRIBUTE_DISPLAY_INFO, previewAttributeUpgrade, purchaseAttributeUpgrade } from '../progression/TrainingSystem'
 import type { AttributeKey } from '../progression/StatsTypes'
 import type { InteractionPayload, InteractiveProp, RoomDefinition, RoomId } from './RoomTypes'
@@ -106,6 +120,9 @@ export class WorldManager implements WorldCombatContext {
   studyFocusRemaining = 0
   claimedHouseWelcomeChest = false
   houseBlessingRemaining = 0
+  worldTimeNormalized = INITIAL_WORLD_TIME_NORMALIZED
+  readonly movingStaircase: MovingStaircaseState = createInitialMovingStaircaseState()
+  lastStairShiftStarted = false
   lastTransitionEvent: { from: RoomId; to: RoomId; roomName: string } | null = null
   lockedTargetId: string | null = null
   secretWallUnlocked = false
@@ -457,6 +474,15 @@ export class WorldManager implements WorldCombatContext {
     return this.awardCoins(CASSIAN_PROFILE.coinReward)
   }
 
+  get dayNightSnapshot(): DayNightSnapshot {
+    return evaluateDayNightSnapshot(this.worldTimeNormalized)
+  }
+
+  cycleNextDayPhase(): DayNightSnapshot {
+    this.worldTimeNormalized = getNextDayPhaseTime(this.worldTimeNormalized)
+    return this.dayNightSnapshot
+  }
+
   get currentRoomId(): RoomId { return this.room.id }
   get currentRoom(): RoomDefinition { return this.room }
 
@@ -497,13 +523,32 @@ export class WorldManager implements WorldCombatContext {
     }
     if (!Number.isFinite(dt) || dt <= 0) return
     this.elapsedWorldSec += dt
+    this.worldTimeNormalized = advanceDayNightTime(this.worldTimeNormalized, dt)
+    this.lastStairShiftStarted = false
+    if (this.room.id === 'grand_staircase') {
+      const stairUpdate = updateMovingStaircase(this.movingStaircase, dt, wizard)
+      if (stairUpdate.didStartShift) this.lastStairShiftStarted = true
+    }
     updateComboTrialTimer(this.comboTrials, dt)
+    const prevX = wizard.position.x
+    const prevY = wizard.position.y
     const pace = (wantsShield(wizard, inputFrame, dt) ? 0.7 : 1) * (wizard.statuses.chilled ? 0.6 : 1)
     if (wizard.dashTimer > 0) {
       wizard.position.x += wizard.velocity.x * dt
       wizard.position.y += wizard.velocity.y * dt
     } else updateWizardMovement(wizard, { moveX: inputFrame.move.x * pace, moveY: inputFrame.move.y * pace, aimDirection: inputFrame.aimDirection }, dt)
     resolveWizardCollisions(wizard, this.colliders)
+    if (
+      this.room.id === 'grand_staircase' &&
+      this.movingStaircase.phase !== 'shifting' &&
+      !isPointSupportedByStaircase(this.movingStaircase, wizard.position.x, wizard.position.y, this.room.size.width, this.room.size.height) &&
+      isPointSupportedByStaircase(this.movingStaircase, prevX, prevY, this.room.size.width, this.room.size.height)
+    ) {
+      wizard.position.x = prevX
+      wizard.position.y = prevY
+      wizard.velocity.x = 0
+      wizard.velocity.y = 0
+    }
     this.portalCooldown = Math.max(0, this.portalCooldown - dt)
     this.herbologyHarvestCooldownRemaining = Math.max(0, this.herbologyHarvestCooldownRemaining - dt)
     this.houseHourglassesCooldownRemaining = Math.max(0, this.houseHourglassesCooldownRemaining - dt)
@@ -917,6 +962,20 @@ export class WorldManager implements WorldCombatContext {
               `Este baú pertence aos estudantes de ${ownerName}. Você pode explorar a sala comunal livremente!`,
             ],
           }
+        }
+        break
+      }
+      case 'stair_control_pedestal': {
+        const shifted = triggerManualStairShift(this.movingStaircase)
+        if (shifted) this.lastStairShiftStarted = true
+        this.activeInteraction = {
+          type: 'dialogue',
+          title,
+          lines: [
+            shifted
+              ? 'As engrenagens rúnicas despertam! Os lances da Escadaria Monumental estão girando para a próxima conexão.'
+              : 'Os lances da escadaria já estão em movimento. Aguarde o encaixe nos patamares.',
+          ],
         }
         break
       }

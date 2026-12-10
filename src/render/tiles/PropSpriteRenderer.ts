@@ -1,5 +1,5 @@
 import { ACADEMY_HOUSES, type AcademyHouseId } from '../../core/character/HouseSystem'
-import type { InteractiveProp, RoomPortal } from '../../core/world/RoomTypes'
+import type { InteractiveProp, RoomId, RoomPortal } from '../../core/world/RoomTypes'
 
 const propSpriteCache = new Map<string, HTMLCanvasElement>()
 
@@ -647,6 +647,22 @@ export function drawHouseArmchair(
   ctx.restore()
 }
 
+function getStairPedestalSprite(frame: 0 | 1): HTMLCanvasElement | null {
+  return buildCachedPropCanvas(`prop_stair_pedestal_${frame}`, 20, 18, ctx => {
+    ctx.fillStyle = '#111827'
+    ctx.fillRect(2, 2, 16, 14)
+    ctx.fillStyle = '#475569'
+    ctx.fillRect(3, 3, 14, 12)
+    ctx.fillStyle = '#94a3b8'
+    ctx.fillRect(4, 3, 12, 3)
+    // Engrenagem / runa dourada pulsante
+    ctx.fillStyle = frame === 0 ? '#f59e0b' : '#fde047'
+    ctx.fillRect(7, 7, 6, 5)
+    ctx.fillStyle = '#fef9c3'
+    ctx.fillRect(9, 8, 2, 3)
+  })
+}
+
 export function drawPixelProp(
   ctx: CanvasRenderingContext2D,
   prop: InteractiveProp,
@@ -703,14 +719,19 @@ export function drawPixelProp(
     case 'house_personal_chest':
       sprite = getHousePersonalChestSprite(prop.houseId ?? 'ignisval')
       break
+    case 'stair_control_pedestal':
+      sprite = getStairPedestalSprite(animFrame)
+      break
     default:
       return false
   }
 
   ctx.save()
-  // Sombra sutil sob o prop
-  ctx.fillStyle = 'rgba(6, 10, 18, 0.45)'
-  ctx.fillRect(x + 3, y + 5, width, height)
+  // Sombra oval suave de contato no chão
+  ctx.fillStyle = 'rgba(5, 9, 16, 0.44)'
+  ctx.beginPath()
+  ctx.ellipse(x + width / 2, y + height - 2, width * 0.54, Math.max(7, height * 0.3), 0, 0, Math.PI * 2)
+  ctx.fill()
 
   ctx.imageSmoothingEnabled = false
   if (sprite) {
@@ -739,18 +760,161 @@ export function drawPixelProp(
   } else if (prop.kind === 'secret_trial_altar') {
     const cx = x + width / 2
     const cy = y + height / 2
-    ctx.strokeStyle = animFrame === 0 ? 'rgba(52, 211, 153, 0.65)' : 'rgba(253, 224, 71, 0.65)'
-    ctx.lineWidth = 1.5
-    ctx.strokeRect(x - 2, y - 2, width + 4, height + 4)
-    const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, 30)
-    glow.addColorStop(0, 'rgba(52, 211, 153, 0.22)')
+    const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, 32)
+    glow.addColorStop(0, 'rgba(52, 211, 153, 0.26)')
     glow.addColorStop(1, 'rgba(52, 211, 153, 0)')
     ctx.fillStyle = glow
-    ctx.fillRect(cx - 30, cy - 30, 60, 60)
+    ctx.fillRect(cx - 32, cy - 32, 64, 64)
   }
 
   ctx.restore()
   return true
+}
+
+function drawCastleGothicArch(
+  ctx: CanvasRenderingContext2D,
+  pulse: number,
+  accentColor: string,
+  inward: 1 | -1,
+): void {
+  ctx.save()
+  ctx.scale(1, inward)
+
+  // Sombra projetada da estrutura
+  ctx.fillStyle = 'rgba(6, 5, 4, 0.42)'
+  ctx.fillRect(-66, -18, 132, 46)
+
+  // Degraus de acesso (voltados para o interior do pátio)
+  const steps: [number, number, string][] = [
+    [16, 104, '#7a7364'],
+    [22, 96, '#8f8877'],
+    [28, 88, '#a39a86'],
+  ]
+  for (const [offset, w, color] of steps) {
+    ctx.fillStyle = '#4a463d'
+    ctx.fillRect(-w / 2, offset - 1, w, 7)
+    ctx.fillStyle = color
+    ctx.fillRect(-w / 2, offset - 1, w, 5)
+  }
+
+  // Soleira escura (passagem)
+  ctx.fillStyle = '#17130f'
+  ctx.fillRect(-46, -14, 92, 28)
+  ctx.fillStyle = '#2a241b'
+  ctx.fillRect(-46, 8, 92, 6)
+
+  // Arco gótico pontiagudo (verga) em pedra
+  ctx.fillStyle = '#7a7364'
+  ctx.beginPath()
+  ctx.moveTo(-54, 6)
+  ctx.lineTo(-54, -10)
+  ctx.quadraticCurveTo(-46, -26, 0, -32)
+  ctx.quadraticCurveTo(46, -26, 54, -10)
+  ctx.lineTo(54, 6)
+  ctx.lineTo(44, 6)
+  ctx.lineTo(44, -8)
+  ctx.quadraticCurveTo(38, -18, 0, -24)
+  ctx.quadraticCurveTo(-38, -18, -44, -8)
+  ctx.lineTo(-44, 6)
+  ctx.closePath()
+  ctx.fill()
+  ctx.fillStyle = '#a39a86'
+  ctx.beginPath()
+  ctx.moveTo(-50, -8)
+  ctx.quadraticCurveTo(-42, -24, 0, -30)
+  ctx.quadraticCurveTo(42, -24, 50, -8)
+  ctx.lineTo(46, -8)
+  ctx.quadraticCurveTo(38, -20, 0, -26)
+  ctx.quadraticCurveTo(-38, -20, -46, -8)
+  ctx.closePath()
+  ctx.fill()
+
+  // Colunas laterais com capitel e base
+  for (const px of [-66, 46]) {
+    ctx.fillStyle = '#3d392f'
+    ctx.fillRect(px, -22, 20, 40)
+    ctx.fillStyle = '#8f8877'
+    ctx.fillRect(px + 2, -22, 16, 36)
+    ctx.fillStyle = '#b8b09a'
+    ctx.fillRect(px + 2, -22, 5, 36)
+    ctx.fillStyle = '#a39a86'
+    ctx.fillRect(px - 2, -24, 24, 6)
+    ctx.fillRect(px - 2, 12, 24, 6)
+  }
+
+  // Brasão / runa no alto da verga
+  const glow = ctx.createRadialGradient(0, -24, 1, 0, -24, 18)
+  glow.addColorStop(0, `rgba(251, 191, 36, ${(0.5 * pulse + 0.2).toFixed(3)})`)
+  glow.addColorStop(1, 'rgba(251, 191, 36, 0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(-18, -42, 36, 36)
+  ctx.fillStyle = '#4a3a16'
+  ctx.fillRect(-6, -32, 12, 12)
+  ctx.fillStyle = accentColor
+  ctx.globalAlpha = 0.6 + 0.4 * pulse
+  ctx.fillRect(-1, -30, 2, 8)
+  ctx.fillRect(-4, -27, 8, 2)
+  ctx.globalAlpha = 1
+
+  ctx.restore()
+}
+
+function drawLibraryGothicPortal(ctx: CanvasRenderingContext2D, pulse: number): void {
+  // Sombra suave da soleira
+  ctx.fillStyle = 'rgba(6, 4, 3, 0.42)'
+  ctx.fillRect(-62, -16, 124, 34)
+
+  // Soleira de pedra quente esculpida
+  ctx.fillStyle = '#3f362e'
+  ctx.fillRect(-58, -12, 116, 24)
+  ctx.fillStyle = '#5c4f44'
+  ctx.fillRect(-56, -10, 112, 6)
+
+  // Folhas de porta dupla em carvalho polido encaixadas no batente
+  ctx.fillStyle = '#4a2c1d'
+  ctx.fillRect(-46, -14, 92, 20)
+  ctx.fillStyle = '#6b3f22'
+  ctx.fillRect(-44, -12, 42, 16)
+  ctx.fillRect(2, -12, 42, 16)
+  ctx.fillStyle = '#7c4a2a'
+  ctx.fillRect(-42, -11, 38, 4)
+  ctx.fillRect(4, -11, 38, 4)
+  // Fenda central entre as duas folhas
+  ctx.fillStyle = '#1f120b'
+  ctx.fillRect(-2, -14, 4, 20)
+  // Maçanetas de latão
+  ctx.fillStyle = '#f59e0b'
+  ctx.fillRect(-8, -5, 4, 4)
+  ctx.fillRect(4, -5, 4, 4)
+  ctx.fillStyle = '#fef08a'
+  ctx.fillRect(-7, -4, 2, 2)
+  ctx.fillRect(5, -4, 2, 2)
+
+  // Batentes góticos de pedra esculpida nas extremidades
+  for (const px of [-64, 48]) {
+    ctx.fillStyle = '#2d1911'
+    ctx.fillRect(px, -18, 16, 36)
+    ctx.fillStyle = '#6b5f54'
+    ctx.fillRect(px + 2, -16, 12, 30)
+    ctx.fillStyle = '#9b8d80'
+    ctx.fillRect(px + 3, -15, 10, 8)
+    ctx.fillStyle = '#b45309'
+    ctx.fillRect(px + 2, -6, 12, 2)
+    ctx.fillRect(px + 2, 8, 12, 2)
+  }
+
+  // Runas suaves no limiar
+  const glow = ctx.createRadialGradient(0, 6, 3, 0, 6, 40)
+  glow.addColorStop(0, `rgba(251, 191, 36, ${(0.28 * pulse).toFixed(3)})`)
+  glow.addColorStop(1, 'rgba(251, 191, 36, 0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(-44, -10, 88, 28)
+
+  ctx.fillStyle = '#fbbf24'
+  ctx.globalAlpha = 0.4 + 0.35 * pulse
+  for (const rx of [-28, -14, 14, 28]) ctx.fillRect(rx - 2, 7, 4, 2)
+  ctx.fillRect(-4, 6, 8, 4)
+  ctx.globalAlpha = 1
 }
 
 export function drawDirectionalPortal(
@@ -759,69 +923,78 @@ export function drawDirectionalPortal(
   accentColor: string,
   zoom: number,
   timeSec: number,
+  wizardPosition?: { x: number; y: number },
+  roomId?: RoomId,
 ): void {
   const { x, y, width, height } = portal.bounds
   const cx = x + width / 2
   const cy = y + height / 2
-  const pulse = 0.55 + 0.35 * Math.sin(timeSec * 3.2)
+  const pulse = 0.45 + 0.3 * Math.sin(timeSec * 2.6)
 
   ctx.save()
   ctx.translate(cx, cy)
 
-  // Arco rúnico direcional
+  // Tapete rúnico no piso + arco de pedra 2.5D integrado ao cenário
   ctx.save()
   if (height > width) ctx.rotate(Math.PI / 2)
 
-  // Pilares laterais do arco
-  ctx.fillStyle = '#1e293b'
-  ctx.fillRect(-62, -16, 10, 32)
-  ctx.fillRect(52, -16, 10, 32)
-  ctx.strokeStyle = '#64748b'
-  ctx.lineWidth = 1.2
-  ctx.strokeRect(-62, -16, 10, 32)
-  ctx.strokeRect(52, -16, 10, 32)
+  if (roomId === 'library' && portal.id === 'east') {
+    drawLibraryGothicPortal(ctx, pulse)
+  } else if (roomId === 'central_courtyard') {
+    const horizontal = width >= height
+    const inward: 1 | -1 = horizontal ? (cy < 0 ? 1 : -1) : cx > 0 ? 1 : -1
+    drawCastleGothicArch(ctx, pulse, accentColor, inward)
+  } else {
+    // Sombra suave da passagem
+    ctx.fillStyle = 'rgba(6, 10, 18, 0.35)'
+    ctx.fillRect(-56, -15, 112, 32)
 
-  // Halo pulsante na passagem
-  const glow = ctx.createLinearGradient(0, -22, 0, 22)
-  glow.addColorStop(0, 'rgba(56, 189, 248, 0)')
-  glow.addColorStop(0.5, `rgba(56, 189, 248, ${(0.22 * pulse).toFixed(2)})`)
-  glow.addColorStop(1, 'rgba(56, 189, 248, 0)')
-  ctx.fillStyle = glow
-  ctx.fillRect(-52, -22, 104, 44)
+    // Laje de soleira de pedra esculpida
+    ctx.fillStyle = '#374151'
+    ctx.fillRect(-54, -12, 108, 24)
+    ctx.fillStyle = '#4b5563'
+    ctx.fillRect(-52, -10, 104, 8)
 
-  // Runas pulsantes ao longo do arco
-  ctx.strokeStyle = accentColor
-  ctx.globalAlpha = pulse
-  ctx.lineWidth = 1.8
-  ctx.beginPath()
-  for (const side of [-1, 1]) {
-    ctx.moveTo(side * 12, 0)
-    ctx.lineTo(side * 48, 0)
-    ctx.moveTo(side * 24, -6)
-    ctx.lineTo(side * 30, 0)
-    ctx.lineTo(side * 24, 6)
+    // Pilares de pedra 2.5D nas extremidades do arco
+    for (const px of [-62, 50]) {
+      ctx.fillStyle = '#1f2937'
+      ctx.fillRect(px, -16, 12, 32)
+      ctx.fillStyle = '#64748b'
+      ctx.fillRect(px + 1, -15, 10, 12)
+      ctx.fillStyle = '#94a3b8'
+      ctx.fillRect(px + 2, -14, 8, 3)
+    }
+
+    // Brilho suave de runas embutidas no piso (sem wireframe ciano)
+    const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 44)
+    glow.addColorStop(0, `rgba(251, 191, 36, ${(0.24 * pulse).toFixed(3)})`)
+    glow.addColorStop(1, 'rgba(251, 191, 36, 0)')
+    ctx.fillStyle = glow
+    ctx.fillRect(-48, -16, 96, 32)
+
+    // Símbolo rúnico discreto gravado na soleira
+    ctx.fillStyle = accentColor
+    ctx.globalAlpha = 0.45 + 0.3 * pulse
+    ctx.fillRect(-16, -2, 32, 4)
+    ctx.fillRect(-4, -6, 8, 12)
   }
-  ctx.moveTo(0, -7)
-  ctx.lineTo(7, 0)
-  ctx.lineTo(0, 7)
-  ctx.lineTo(-7, 0)
-  ctx.closePath()
-  ctx.stroke()
   ctx.restore()
 
-  // Rótulo compacto e legível em pixels CSS constantes
-  const labelOffsetY = height > width ? -height / 2 - 10 : cy < 0 ? height / 2 + 24 : -height / 2 - 12
-  ctx.translate(0, labelOffsetY)
-  ctx.scale(1 / zoom, 1 / zoom)
-  ctx.font = '600 13px system-ui, sans-serif'
-  ctx.textAlign = 'center'
-  const labelWidth = ctx.measureText(portal.label).width + 18
-  ctx.fillStyle = 'rgba(12, 19, 31, 0.88)'
-  ctx.fillRect(-labelWidth / 2, -16, labelWidth, 22)
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.4)'
-  ctx.lineWidth = 1
-  ctx.strokeRect(-labelWidth / 2, -16, labelWidth, 22)
-  ctx.fillStyle = '#e2e8f0'
-  ctx.fillText(portal.label, 0, -1)
+  // Plaqueta com o nome do destino exibida apenas quando o jogador se aproxima (< 130px)
+  const dist = wizardPosition ? Math.hypot(wizardPosition.x - cx, wizardPosition.y - cy) : 0
+  if (dist < 130) {
+    const labelOffsetY = height > width ? -height / 2 - 12 : cy < 0 ? height / 2 + 24 : -height / 2 - 14
+    ctx.translate(0, labelOffsetY)
+    ctx.scale(1 / zoom, 1 / zoom)
+    ctx.font = '600 12px system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    const labelWidth = ctx.measureText(portal.label).width + 18
+    ctx.fillStyle = 'rgba(10, 14, 24, 0.88)'
+    ctx.beginPath()
+    ctx.roundRect(-labelWidth / 2, -16, labelWidth, 22, 6)
+    ctx.fill()
+    ctx.fillStyle = '#fde68a'
+    ctx.fillText(portal.label, 0, -1)
+  }
   ctx.restore()
 }

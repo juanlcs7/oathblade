@@ -37,37 +37,68 @@ export function renderWallArchitecturalDetails(
   ctx.save()
   ctx.imageSmoothingEnabled = false
 
-  // Retratos mágicos animados
-  const frameColors = ['#92400e', '#78350f', '#b45309']
-  const bgColors = ['#1e293b', '#272038', '#172c2a']
+  // Retratos mágicos animados: moldura dourada ornamentada, fundo escuro e busto nítido
+  const robeColors = ['#b91c1c', '#1d4ed8', '#047857']
+  const hairColors = ['#1e1b18', '#9a3412', '#cbd5e1']
+  const bgColors = ['#161c2b', '#1d1730', '#10201f']
   for (let i = 0; i < decor.animatedPortraits.length; i++) {
     const p = decor.animatedPortraits[i]
     const waveFrame = Math.floor(timeSec * 2.2 + p.phase) % 2
+    const blink = Math.floor(timeSec * 1.3 + p.phase * 3) % 6 === 0
     const x = Math.round(p.x - 16)
     const y = Math.round(p.y - 6)
+    const v = p.frameVariant
 
-    // Moldura dourada/madeira
-    ctx.fillStyle = frameColors[p.frameVariant]
-    ctx.fillRect(x, y, 32, 20)
+    // Moldura: base escura + aro dourado + realces
+    ctx.fillStyle = '#2d1911'
+    ctx.fillRect(x, y, 32, 22)
+    ctx.fillStyle = '#92400e'
+    ctx.fillRect(x + 1, y + 1, 30, 20)
     ctx.fillStyle = '#fbbf24'
     ctx.fillRect(x + 1, y + 1, 30, 1)
-    ctx.fillRect(x + 1, y + 18, 30, 1)
+    ctx.fillRect(x + 1, y + 1, 1, 20)
+    ctx.fillStyle = '#b45309'
+    ctx.fillRect(x + 1, y + 20, 30, 1)
+    ctx.fillRect(x + 30, y + 1, 1, 20)
+    ctx.fillStyle = '#fde68a'
+    for (const [cx, cy] of [[x + 2, y + 2], [x + 28, y + 2], [x + 2, y + 18], [x + 28, y + 18]]) {
+      ctx.fillRect(cx, cy, 2, 2)
+    }
+    ctx.fillStyle = '#5c3622'
+    ctx.fillRect(x + 3, y + 3, 26, 16)
 
-    // Tela interna
-    ctx.fillStyle = bgColors[p.frameVariant]
-    ctx.fillRect(x + 3, y + 3, 26, 14)
+    // Tela interna escura com leve vinheta
+    ctx.fillStyle = bgColors[v]
+    ctx.fillRect(x + 4, y + 4, 24, 14)
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)'
+    ctx.fillRect(x + 4, y + 14, 24, 4)
 
-    // Silhueta animada do retrato acenando
-    ctx.fillStyle = '#cbd5e1'
-    ctx.fillRect(x + 13, y + 5, 6, 5) // cabeça
-    ctx.fillStyle = p.frameVariant === 0 ? '#b91c1c' : p.frameVariant === 1 ? '#1d4ed8' : '#047857'
-    ctx.fillRect(x + 11, y + 10, 10, 7) // manto
-    // Braço acenando alternando quadro
+    // Busto: ombros/manto, gola, pescoço, cabeça, cabelo e olhos
+    ctx.fillStyle = robeColors[v]
+    ctx.fillRect(x + 8, y + 13, 16, 5)
+    ctx.fillRect(x + 10, y + 12, 12, 2)
+    ctx.fillStyle = '#e2e8f0'
+    ctx.fillRect(x + 14, y + 12, 4, 2)
+    ctx.fillStyle = '#d9a066'
+    ctx.fillRect(x + 15, y + 11, 2, 2)
+    ctx.fillStyle = '#f1c27d'
+    ctx.fillRect(x + 13, y + 6, 6, 6)
+    ctx.fillStyle = hairColors[v]
+    ctx.fillRect(x + 12, y + 5, 8, 3)
+    ctx.fillRect(x + 12, y + 8, 1, 3)
+    ctx.fillRect(x + 19, y + 8, 1, 3)
+    ctx.fillStyle = blink ? '#d9a066' : '#0f172a'
+    ctx.fillRect(x + 14, y + 9, 1, 1)
+    ctx.fillRect(x + 17, y + 9, 1, 1)
+    ctx.fillStyle = '#9a3412'
+    ctx.fillRect(x + 15, y + 11, 2, 1)
+
+    // Mão acenando alternando quadro
     ctx.fillStyle = '#f1c27d'
     if (waveFrame === 0) {
-      ctx.fillRect(x + 21, y + 8, 3, 3)
+      ctx.fillRect(x + 22, y + 11, 3, 3)
     } else {
-      ctx.fillRect(x + 22, y + 6, 3, 3)
+      ctx.fillRect(x + 23, y + 8, 3, 3)
     }
   }
 

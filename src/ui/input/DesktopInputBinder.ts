@@ -5,10 +5,23 @@ import type { Vector2D } from '../../shared/types'
 
 const movement = new Set(['KeyA', 'KeyD', 'KeyW', 'KeyS', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'])
 const actions = new Map<string, InputAction>([
-  ['Space', 'dash'], ['KeyQ', 'spell1'], ['KeyE', 'spell2'],
-  ['KeyR', 'spell3'], ['KeyF', 'spell4'], ['KeyX', 'ultimate'],
-  ['Enter', 'interact'], ['KeyG', 'interact'],
+  ['Space', 'dash'],
+  ['KeyJ', 'primary'],
+  ['ShiftLeft', 'shield'],
+  ['KeyK', 'shield'],
+  ['KeyQ', 'spell1'], ['Digit1', 'spell1'],
+  ['KeyE', 'spell2'], ['Digit2', 'spell2'],
+  ['KeyR', 'spell3'], ['Digit3', 'spell3'],
+  ['KeyF', 'spell4'], ['Digit4', 'spell4'],
+  ['KeyX', 'ultimate'],
+  ['Enter', 'interact'],
 ])
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false
+  const tag = target.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (target as HTMLElement).isContentEditable
+}
 
 export class DesktopInputBinder {
   private readonly keys = new Set<string>()
@@ -19,6 +32,7 @@ export class DesktopInputBinder {
 
   private keyboard = (event: KeyboardEvent) => {
     const down = event.type === 'keydown'
+    if (isEditableElement(event.target)) return
     const action = actions.get(event.code)
     if (!action && !movement.has(event.code)) return
     if (down && (event.metaKey || event.ctrlKey || event.altKey || event.repeat)) return

@@ -16,6 +16,9 @@ import {
   renderDynamicLighting,
   renderScreenVignette,
 } from './atmosphere/DynamicLightingRenderer'
+import { renderExteriorBackdrop } from './atmosphere/ExteriorBackdropRenderer'
+import { getRoomVisualTheme } from './tiles/RoomThemeConfig'
+import type { DayNightSnapshot } from '../core/world/DayNightCycleSystem'
 import {
   createAmbientStudentsForRoom,
   resolveRoomArchitecturalDecor,
@@ -40,10 +43,31 @@ import type { SpellDeckId } from '../core/spells/GrimoireSystem'
 import type { UltimateId } from '../core/combat/UltimateSystem'
 import type { CombatTelemetrySnapshot } from '../core/combat/CombatTelemetry'
 import type { ComboTrialProgressState } from '../core/combat/ComboTrialSystem'
+import {
+  extractTargetStatusBadges,
+  getComboReadySpellIds,
+  resolveHudPresentationMode,
+  type HudPresentationMode,
+  type TargetStatusBadge,
+} from '../core/input/KeybindingsConfig'
+import type { SpellId } from '../core/combat/Spells'
 
 export interface FrameStats {
   fps: number
   zoom: number
+}
+
+export interface FocusedTargetInfo {
+  id: string
+  name: string
+  subtitle: string
+  kind: 'boss' | 'rival' | 'dummy'
+  hp: number
+  maxHp: number
+  stability: number
+  maxStability: number
+  enraged?: boolean
+  statusBadges: TargetStatusBadge[]
 }
 
 export interface LocationInfo extends ResourceWallet {
@@ -52,13 +76,26 @@ export interface LocationInfo extends ResourceWallet {
   trialOpponentHp: number | null
   bossRoom: boolean
   boss: { name: string; hp: number; maxHp: number; stability: number; maxStability: number; enraged: boolean } | null
+  focusedTarget: FocusedTargetInfo | null
+  hudMode: HudPresentationMode
+  dayNight: DayNightSnapshot
+  stairShiftNotice: string | null
   lastBossVictory: WorldManager['lastBossVictory']
   spellSlots: { id: WizardState['equippedSpells'][number]; remaining: number }[]
+  comboReadySpells: SpellId[]
   activeDeckId: SpellDeckId
   equippedUltimate: UltimateId
   comboTrials: ComboTrialProgressState
   telemetry: CombatTelemetrySnapshot
-  vitals: Pick<WizardState, 'hp' | 'maxHp' | 'magic' | 'maxMagic' | 'stability' | 'maxStability' | 'specialCharge'> & { guardBroken: boolean }
+  activeBuffs: {
+    phoenixAegisSec: number
+    houseBlessingSec: number
+    studyFocusSec: number
+  }
+  vitals: Pick<WizardState, 'hp' | 'maxHp' | 'magic' | 'maxMagic' | 'stability' | 'maxStability' | 'specialCharge'> & {
+    guardBroken: boolean
+    dashCooldownRemaining: number
+  }
   clashProgress: number | null
   duelingMode: 'dummies' | 'rival'
   duelFinished: boolean
@@ -71,6 +108,7 @@ export interface LocationInfo extends ResourceWallet {
   roomName: string
   roomZoneLabel: string
   houseId: AcademyHouseId
+  studentName: string
   nearby: InteractiveProp | null
   interaction: InteractionPayload | null
   secretWallUnlocked: boolean
@@ -113,6 +151,7 @@ export class EngineRunner {
   private readonly seenSparkIds = new Set<string>()
   private readonly wizardAnimator = new WizardAnimatorController()
   private wizardAnimSnapshot: WizardAnimationSnapshot
+  private secondsSinceLastCombatAction = 10
 
   constructor(
     private readonly ctx: CanvasRenderingContext2D,
@@ -163,14 +202,97 @@ export class EngineRunner {
     this.sampleFrames = 0
   }
 
+  private getComboReadySpells(): SpellId[] {
+    const locked = this.world.lockedTargetId
+      ? this.world.combatTargets.find(t => t.roomId === this.world.currentRoomId && t.id === this.world.lockedTargetId && t.hp > 0)
+      : this.world.combatTargets.find(t => t.roomId === this.world.currentRoomId && t.hp > 0)
+    return getComboReadySpellIds(this.world.wizard.equippedSpells, locked?.statuses ?? null)
+  }
+
+  private getFocusedTargetInfo(): FocusedTargetInfo | null {
+    const boss = this.world.currentRoomId === 'boss_sanctum' ? this.world.boss : null
+    if (boss && boss.hp > 0) {
+      return {
+        id: boss.id,
+        name: boss.name,
+        subtitle: boss.enraged ? 'Guardião do Selo • FASE DE FÚRIA' : 'Guardião do Selo',
+        kind: 'boss',
+        hp: boss.hp,
+        maxHp: boss.maxHp,
+        stability: Math.floor(boss.stability),
+        maxStability: boss.maxStability,
+        enraged: boss.enraged,
+        statusBadges: extractTargetStatusBadges(boss.statuses),
+      }
+    }
+    const rival = this.world.rival && this.world.rival.roomId === this.world.currentRoomId && this.world.rival.hp > 0
+      ? this.world.rival
+      : null
+    if (rival) {
+      const rank = this.world.rankedLadder.activeRank
+      return {
+        id: rival.id,
+        name: rival.name,
+        subtitle: rival.isMirrorOathTrial ? 'Provação Secreta' : rank ? `Rank #${rank} • ${rival.title}` : rival.title,
+        kind: 'rival',
+        hp: rival.hp,
+        maxHp: rival.maxHp,
+        stability: Math.floor(rival.stability),
+        maxStability: rival.maxStability,
+        statusBadges: extractTargetStatusBadges(rival.statuses),
+      }
+    }
+    const locked = this.world.lockedTargetId
+      ? this.world.combatTargets.find(t => t.roomId === this.world.currentRoomId && t.id === this.world.lockedTargetId && t.hp > 0)
+      : null
+    if (locked) {
+      return {
+        id: locked.id,
+        name: locked.name,
+        subtitle: 'Alvo de Treino',
+        kind: 'dummy',
+        hp: locked.hp,
+        maxHp: locked.maxHp,
+        stability: Math.floor(locked.stability),
+        maxStability: locked.maxStability,
+        statusBadges: extractTargetStatusBadges(locked.statuses),
+      }
+    }
+    return null
+  }
+
+  private getCurrentHudMode(): HudPresentationMode {
+    const { wizard } = this.world
+    return resolveHudPresentationMode({
+      roomId: this.world.currentRoomId,
+      secondsSinceLastCombatAction: this.secondsSinceLastCombatAction,
+      hpRatio: wizard.maxHp > 0 ? wizard.hp / wizard.maxHp : 1,
+      magicRatio: wizard.maxMagic > 0 ? wizard.magic / wizard.maxMagic : 1,
+    })
+  }
+
+  private getStairShiftNotice(): string | null {
+    if (this.world.currentRoomId !== 'grand_staircase') return null
+    if (this.world.movingStaircase.phase === 'warning') return 'As escadas vão mudar de posição em instantes...'
+    if (this.world.movingStaircase.phase === 'shifting') return 'As escadas estão girando!'
+    return null
+  }
+
   private publishLocation() {
     const { hp, maxHp, magic, maxMagic } = this.world.wizard
     const boss = this.world.currentRoomId === 'boss_sanctum' ? this.world.boss : null
+    const comboReadySpells = this.getComboReadySpells()
+    const focusedTarget = this.getFocusedTargetInfo()
+    const hudMode = this.getCurrentHudMode()
     this.published = {
       secretTrial: { ...this.world.secretTrial }, lastSecretTrialVictory: this.world.lastSecretTrialVictory,
       trialOpponentHp: this.world.rival?.isMirrorOathTrial ? this.world.rival.hp : null,
       bossRoom: this.world.currentRoomId === 'boss_sanctum',
       boss: boss ? { name: boss.name, hp: boss.hp, maxHp: boss.maxHp, stability: Math.floor(boss.stability), maxStability: boss.maxStability, enraged: boss.enraged } : null,
+      focusedTarget,
+      hudMode,
+      dayNight: this.world.dayNightSnapshot,
+      stairShiftNotice: this.getStairShiftNotice(),
       lastBossVictory: this.world.lastBossVictory,
       duelingMode: this.world.duelingMode, duelFinished: !!this.world.rival && (this.world.rival.hp <= 0 || hp <= 0),
       rankedVictory: this.world.rankedLadder.lastVictorySummary,
@@ -181,6 +303,7 @@ export class EngineRunner {
       hasActiveEncounter: this.world.hasActiveEncounter,
       clashProgress: this.world.beamClash?.progress ?? null,
       spellSlots: this.world.wizard.equippedSpells.map((id, i) => ({ id, remaining: Math.ceil(this.world.wizard.spellCooldowns[i] * 10) / 10 })),
+      comboReadySpells,
       activeDeckId: this.world.grimoire.activeDeckId,
       equippedUltimate: this.world.wizard.equippedUltimate,
       comboTrials: {
@@ -191,11 +314,19 @@ export class EngineRunner {
         elapsedSec: Math.round(this.world.comboTrials.elapsedSec * 10) / 10,
       },
       telemetry: this.world.combatTelemetry.getSnapshot(),
+      activeBuffs: {
+        phoenixAegisSec: Math.ceil(this.world.wizard.phoenixAegisRemaining),
+        houseBlessingSec: Math.ceil(this.world.houseBlessingRemaining),
+        studyFocusSec: Math.ceil(this.world.studyFocusRemaining),
+      },
       vitals: { hp, maxHp, magic: Math.floor(magic), maxMagic, stability: Math.floor(this.world.wizard.stability),
-        specialCharge: this.world.wizard.specialCharge, maxStability: this.world.wizard.maxStability, guardBroken: isGuardBroken(this.world.wizard) },
+        specialCharge: this.world.wizard.specialCharge, maxStability: this.world.wizard.maxStability,
+        guardBroken: isGuardBroken(this.world.wizard),
+        dashCooldownRemaining: Math.ceil(this.world.wizard.dashCooldownRemaining * 10) / 10 },
       roomName: this.world.currentRoom.name,
       roomZoneLabel: this.world.currentRoom.zoneLabel,
       houseId: this.world.wizard.appearance.houseId,
+      studentName: this.world.wizard.appearance.studentName,
       nearby: this.nearby, interaction: this.world.activeInteraction,
       secretWallUnlocked: this.world.secretWallUnlocked, secretChestOpened: this.world.secretChestOpened,
       ...this.world.wallet,
@@ -239,6 +370,9 @@ export class EngineRunner {
     this.previousWizardPosition = { ...wizard.position }
     const eventStart = this.world.combatEvents.length
     this.world.update(dt, this.consumeInput(this.camera, wizard.position))
+    if (this.world.lastStairShiftStarted) {
+      this.audio.playUiCue('stair_shift')
+    }
     let justCastSpellOrSpark = false
     if (this.world.projectiles.length === 0) {
       this.seenSparkIds.clear()
@@ -269,6 +403,11 @@ export class EngineRunner {
       }
     }
     this.wizardAnimSnapshot = this.wizardAnimator.update(wizard, justCastSpellOrSpark, dt)
+    if (justCastSpellOrSpark || wizard.shieldActive || wizard.dashTimer > 0) {
+      this.secondsSinceLastCombatAction = 0
+    } else {
+      this.secondsSinceLastCombatAction = Math.min(30, this.secondsSinceLastCombatAction + dt)
+    }
     const changedRoom = this.world.currentRoomId !== previousRoom
     this.syncExternalSnap()
     if (
@@ -330,6 +469,21 @@ export class EngineRunner {
       || this.published.combatPower !== wizard.computedStats.combatPower
       || this.published.currentRoomId !== this.world.currentRoomId
       || this.published.houseId !== wizard.appearance.houseId
+      || this.published.studentName !== wizard.appearance.studentName
+      || this.published.activeBuffs.phoenixAegisSec !== Math.ceil(wizard.phoenixAegisRemaining)
+      || this.published.activeBuffs.houseBlessingSec !== Math.ceil(this.world.houseBlessingRemaining)
+      || this.published.activeBuffs.studyFocusSec !== Math.ceil(this.world.studyFocusRemaining)
+      || this.published.comboReadySpells.join(',') !== this.getComboReadySpells().join(',')
+      || this.published.hudMode !== this.getCurrentHudMode()
+      || this.published.dayNight.clockLabel !== this.world.dayNightSnapshot.clockLabel
+      || this.published.dayNight.phase !== this.world.dayNightSnapshot.phase
+      || this.published.stairShiftNotice !== this.getStairShiftNotice()
+      || this.published.focusedTarget?.id !== this.getFocusedTargetInfo()?.id
+      || this.published.focusedTarget?.hp !== this.getFocusedTargetInfo()?.hp
+      || this.published.focusedTarget?.stability !== this.getFocusedTargetInfo()?.stability
+      || (this.published.focusedTarget?.statusBadges.map(b => `${b.id}:${b.remainingSec}`).join(',') ?? '')
+        !== (this.getFocusedTargetInfo()?.statusBadges.map(b => `${b.id}:${b.remainingSec}`).join(',') ?? '')
+      || this.published.vitals.dashCooldownRemaining !== Math.ceil(wizard.dashCooldownRemaining * 10) / 10
       || this.published.hasActiveEncounter !== this.world.hasActiveEncounter
       || this.published.discoveredRooms.length !== this.world.discoveredRooms.length
       || vitals.guardBroken !== isGuardBroken(wizard)
@@ -367,9 +521,19 @@ export class EngineRunner {
       this.roomFadeAlpha = Math.max(0, this.roomFadeAlpha - (delta * 0.75) / 0.22)
     }
 
+    const dayNight = this.world.dayNightSnapshot
+    const theme = getRoomVisualTheme(this.world.currentRoomId)
+
     ctx.save()
-    ctx.fillStyle = '#0a101d'
-    ctx.fillRect(0, 0, width, height)
+    renderExteriorBackdrop(
+      ctx,
+      this.camera.viewport,
+      cameraPosition,
+      theme.enclosureKind,
+      dayNight,
+      timeSec,
+      this.world.currentRoomId,
+    )
     const events = this.world.consumeCombatEvents()
     for (const event of events) {
       this.audio.playCombatEvent(event)
@@ -383,6 +547,8 @@ export class EngineRunner {
       cameraPosition,
       viewport: this.camera.viewport,
       timeSec,
+      dayNight,
+      wizardPosition,
     })
     renderFloorLightBeams(ctx, this.roomDecor, timeSec)
     renderWallArchitecturalDetails(ctx, this.roomDecor, timeSec)
@@ -418,11 +584,23 @@ export class EngineRunner {
       secretChestOpened: this.world.secretChestOpened,
       secretWallUnlocked: this.world.secretWallUnlocked,
       decor: this.roomDecor,
+      artificialLightBoost: dayNight.artificialLightBoost,
     })
     renderDynamicLighting(ctx, lights)
 
     this.feedback.draw(ctx, timestamp)
     ctx.restore()
+    if (dayNight.ambientOverlayAlpha > 0.005) {
+      const overlayScale =
+        theme.enclosureKind === 'windowed_interior' || theme.enclosureKind === 'subterranean_aquatic'
+          ? 0.58
+          : 1
+      ctx.save()
+      ctx.globalAlpha = Math.min(0.45, dayNight.ambientOverlayAlpha * overlayScale)
+      ctx.fillStyle = dayNight.ambientOverlayColor
+      ctx.fillRect(0, 0, width, height)
+      ctx.restore()
+    }
     renderScreenVignette(ctx, this.camera.viewport, this.ambientParticles.currentProfile.vignetteAlpha)
     if (timestamp < this.feedback.hitstopUntil) {
       ctx.save()

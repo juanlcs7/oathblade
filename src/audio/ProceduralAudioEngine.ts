@@ -1,7 +1,7 @@
 import type { CombatVisualEvent } from '../core/combat/Projectile'
 
 export const AUDIO_MUTED_STORAGE_KEY = 'oathblade_audio_muted'
-export type UiAudioCue = 'upgrade' | 'quest_claim' | 'fast_travel' | 'button'
+export type UiAudioCue = 'upgrade' | 'quest_claim' | 'fast_travel' | 'button' | 'stair_shift'
 
 type AudioContextConstructor = typeof AudioContext
 
@@ -301,6 +301,10 @@ export class ProceduralAudioEngine {
         break
       case 'button':
         this.playTone({ type: 'sine', startFreq: 520, endFreq: 640, duration: 0.045, gain: 0.05 })
+        break
+      case 'stair_shift':
+        this.playFilteredNoise(0.48, 220, 0.12)
+        this.playTone({ type: 'triangle', startFreq: 108, endFreq: 72, duration: 0.5, gain: 0.11 })
         break
     }
   }

@@ -334,6 +334,9 @@ export const CASTLE_ROOMS: Record<RoomId, RoomDefinition> = {
     props: [{
       id: 'staircase_hearth', kind: 'fast_travel_hearth', label: 'Lareira de Viagem Rápida',
       bounds: { x: -28, y: -17, width: 56, height: 34 }, interactRadius: 80,
+    }, {
+      id: 'stair_control_pedestal', kind: 'stair_control_pedestal', label: 'Alavanca Rúnica das Escadas',
+      bounds: { x: 74, y: -17, width: 38, height: 34 }, interactRadius: 82,
     }],
   },
   charms_classroom: {
