@@ -130,7 +130,7 @@ export function computeEffectiveSpellStats(
 export function upgradeSpellMastery(
   spellId: SpellId,
   masteryMap: SpellMasteryMap,
-  wallet: ResourceWallet,
+  wallet: Pick<ResourceWallet, 'runes' | 'coins'>,
 ): { success: boolean; reason?: string; newLevel: number } {
   const currentLevel = masteryMap[spellId] ?? 1
   if (currentLevel >= MAX_SPELL_MASTERY_LEVEL) {

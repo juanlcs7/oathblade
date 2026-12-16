@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react'
-import { ACADEMY_HOUSES, type AcademyHouseId } from '../../core/character/HouseSystem'
+import { useEffect, useRef, useState } from 'react'
+import { ACADEMY_HOUSES, type WizardAppearance } from '../../core/character/HouseSystem'
+import type { CombatPowerBreakdown } from '../../core/progression/RelicAndPowerSystem'
 import type { LocationInfo } from '../../render/EngineRunner'
-import { ActionPixelIcon, HouseCrestIcon } from '../icons/PixelHudIcons'
+import { PatronosPixelIcon, PowerTierCrestIcon } from '../icons/HudArtworkAtlas'
+import { ActionPixelIcon } from '../icons/PixelHudIcons'
+import { WizardPortraitCanvas } from './WizardPortraitCanvas'
 
 export function useGhostTrail(value: number, max: number): number {
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0
@@ -19,6 +22,42 @@ export function useGhostTrail(value: number, max: number): number {
   }, [pct, ghostPct])
 
   return Math.max(pct, ghostPct)
+}
+
+function useAnimatedNumber(target: number): { value: number; surging: boolean } {
+  const [display, setDisplay] = useState(target)
+  const [surging, setSurging] = useState(false)
+  const prevRef = useRef(target)
+
+  useEffect(() => {
+    const startVal = prevRef.current
+    if (startVal === target) return
+    prevRef.current = target
+    const isIncrease = target > startVal
+    if (isIncrease) setSurging(true)
+
+    const startTime = performance.now()
+    const duration = 480
+    let raf = 0
+
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration)
+      const eased = 1 - Math.pow(1 - t, 3)
+      setDisplay(Math.round(startVal + (target - startVal) * eased))
+      if (t < 1) {
+        raf = window.requestAnimationFrame(tick)
+      }
+    }
+    raf = window.requestAnimationFrame(tick)
+
+    const timer = window.setTimeout(() => setSurging(false), 760)
+    return () => {
+      window.cancelAnimationFrame(raf)
+      window.clearTimeout(timer)
+    }
+  }, [target])
+
+  return { value: display, surging }
 }
 
 export function GhostTacticalBar({
@@ -39,7 +78,7 @@ export function GhostTacticalBar({
 
   return (
     <div
-      className={`tactical-bar tactical-bar-${variant}${pulsing ? ' is-pulsing' : ''}`}
+      className={`tactical-bar tactical-bar-ornate tactical-bar-${variant}${pulsing ? ' is-pulsing' : ''}`}
       role="progressbar"
       aria-label={label}
       aria-valuemin={0}
@@ -48,7 +87,9 @@ export function GhostTacticalBar({
     >
       <div className="tactical-bar-track">
         <div className="tactical-bar-ghost" style={{ width: `${ghostPct.toFixed(1)}%` }} />
-        <div className="tactical-bar-fill" style={{ width: `${pct.toFixed(1)}%` }} />
+        <div className="tactical-bar-fill" style={{ width: `${pct.toFixed(1)}%` }}>
+          <span className="tactical-bar-sheen" aria-hidden="true" />
+        </div>
         <span className="tactical-bar-label">{label}</span>
         <span className="tactical-bar-value">{Math.ceil(value)} / {max}</span>
       </div>
@@ -99,46 +140,85 @@ export function SegmentedStabilityBar({
 }
 
 export function VitalBarsWidget({
-  studentName,
-  houseId,
+  appearance,
   combatPower,
+  powerBreakdown,
   coins,
   runes,
+  patronos,
   vitals,
   activeBuffs,
   comboTrialActive,
+  onOpenPowerModal,
 }: {
-  studentName: string
-  houseId: AcademyHouseId
+  appearance: WizardAppearance
   combatPower: number
+  powerBreakdown: CombatPowerBreakdown
   coins: number
   runes: number
+  patronos: number
   vitals: LocationInfo['vitals']
   activeBuffs: LocationInfo['activeBuffs']
   comboTrialActive: boolean
+  onOpenPowerModal?: () => void
 }) {
-  const house = ACADEMY_HOUSES[houseId]
+  const house = ACADEMY_HOUSES[appearance.houseId]
   const magicBoost = activeBuffs.studyFocusSec > 0 || comboTrialActive
+  const animatedPc = useAnimatedNumber(combatPower)
+  const tier = powerBreakdown.tier
 
   return (
     <section
-      className="hud-obsidian-card hud-chamfered hud-vitals-card"
-      style={{ borderColor: `${house.primaryColor}99` }}
+      className="hud-obsidian-card hud-chamfered hud-vitals-card hud-vitals-illustrated"
+      style={{ borderColor: `${house.primaryColor}aa` }}
       aria-label="Status do Bruxo"
     >
-      <div className="hud-vitals-identity">
+      <div className="hud-vitals-hero-row">
         <div
-          className="hud-medallion-frame"
-          style={{ borderColor: house.secondaryColor, boxShadow: `0 0 10px ${house.primaryColor}66` }}
-          title={`${house.name} • ${house.emblem}`}
+          className="hud-portrait-frame"
+          style={{
+            borderColor: house.secondaryColor,
+            boxShadow: `0 0 12px ${house.primaryColor}77, inset 0 0 0 1px rgba(254, 243, 199, 0.35)`,
+          }}
+          title={`${appearance.studentName} • ${house.name}`}
         >
-          <HouseCrestIcon houseId={houseId} size={26} />
+          <WizardPortraitCanvas appearance={appearance} size={56} />
         </div>
-        <div className="hud-identity-text">
-          <strong className="hud-student-name">{studentName}</strong>
-          <small className="hud-house-sub">{house.name}</small>
+
+        <div className="hud-hero-meta">
+          <div className="hud-identity-row">
+            <div className="hud-identity-text">
+              <strong className="hud-student-name">{appearance.studentName}</strong>
+              <small className="hud-house-sub" style={{ color: house.secondaryColor }}>
+                {house.name} · {tier.title}
+              </small>
+            </div>
+          </div>
+
+          <div className="hud-power-plaque-row">
+            <div
+              className={`hud-pc-plaque${animatedPc.surging ? ' is-surging' : ''}`}
+              style={{ borderColor: `${tier.color}cc` }}
+              title={`Patente: ${tier.title} · Poder de Combate ${combatPower}`}
+            >
+              <PowerTierCrestIcon tierId={tier.id} size={20} />
+              <span className="hud-pc-label">PC</span>
+              <strong className="hud-pc-value">{animatedPc.value}</strong>
+            </div>
+
+            {onOpenPowerModal && (
+              <button
+                type="button"
+                className="hud-power-open-btn"
+                onClick={onOpenPowerModal}
+                title="Abrir Equipamentos, Gemas & Raio-X de Poder (Tecla V)"
+              >
+                <kbd className="keycap-mini">V</kbd>
+                <span>Poder</span>
+              </button>
+            )}
+          </div>
         </div>
-        <span className="hud-pc-badge" title="Poder de Combate">PC {combatPower}</span>
       </div>
 
       <div className="hud-resource-row" aria-live="polite">
@@ -149,6 +229,10 @@ export function VitalBarsWidget({
         <span className="hud-res-pill" title="Runas de Duelo">
           <ActionPixelIcon kind="rune" size={13} />
           <b>{runes}</b>
+        </span>
+        <span className="hud-res-pill hud-res-patronos" title="Patronos (Moeda Astral)">
+          <PatronosPixelIcon size={14} />
+          <b>{patronos}</b>
         </span>
       </div>
 

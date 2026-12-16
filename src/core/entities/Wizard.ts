@@ -7,15 +7,73 @@ import { computeWizardStats, createInitialStatSources } from '../progression/Sta
 import type { ComputedWizardStats, StatSourceBreakdown } from '../progression/StatsTypes'
 
 import { createDefaultWizardAppearance, type WizardAppearance } from '../character/HouseSystem'
+import { createInitialWardrobeState, type WardrobeState } from '../appearance/WardrobeSystem'
+import { createInitialTransmogState, type TransmogState } from '../appearance/TransmogSystem'
+import {
+  computeWandStats,
+  createInitialWandState,
+  WAND_CORE_CATALOG,
+  type WandState,
+} from '../progression/WandSystem'
 import { computeEquippedWandEffects, createStarterWandLoadout } from '../wand/WandCalculator'
 import type { EquippedWandState, WandVisualTheme, WandPassiveId } from '../wand/WandTypes'
 
+export type Facing8Dir =
+  | 'down'
+  | 'down_left'
+  | 'left'
+  | 'up_left'
+  | 'up'
+  | 'up_right'
+  | 'right'
+  | 'down_right'
+
+export type WizardVisualActionState =
+  | 'idle'
+  | 'walking'
+  | 'combat_stance'
+  | 'attacking'
+  | 'shielding'
+  | 'dodging'
+
+export function facing8DirFromVector(vx: number, vy: number, fallbackAngle: number): Facing8Dir {
+  const speed = Math.hypot(vx, vy)
+  const angle = speed > 10 ? Math.atan2(vy, vx) : fallbackAngle
+  const deg = (angle * 180) / Math.PI
+  if (deg >= -22.5 && deg < 22.5) return 'right'
+  if (deg >= 22.5 && deg < 67.5) return 'down_right'
+  if (deg >= 67.5 && deg < 112.5) return 'down'
+  if (deg >= 112.5 && deg < 157.5) return 'down_left'
+  if (deg >= 157.5 || deg < -157.5) return 'left'
+  if (deg >= -157.5 && deg < -112.5) return 'up_left'
+  if (deg >= -112.5 && deg < -67.5) return 'up'
+  return 'up_right'
+}
+
+export function resolveWizardVisualActionState(
+  wizard: Pick<WizardState, 'dashTimer' | 'shieldActive' | 'velocity'>,
+  isCasting: boolean,
+  inCombatStance: boolean,
+): WizardVisualActionState {
+  if (wizard.dashTimer > 0) return 'dodging'
+  if (wizard.shieldActive) return 'shielding'
+  if (isCasting) return 'attacking'
+  if (Math.hypot(wizard.velocity.x, wizard.velocity.y) > 12) return 'walking'
+  if (inCombatStance) return 'combat_stance'
+  return 'idle'
+}
+
 export interface WizardState extends StabilityState {
   appearance: WizardAppearance
+  wardrobe: WardrobeState
+  transmog: TransmogState
+  facing8Dir: Facing8Dir
   equippedWand: EquippedWandState
+  wand: WandState
   wandVisualTheme: WandVisualTheme
   activeWandPassives: WandPassiveId[]
   specialChargeMultiplier: number
+  spellCooldownMultiplier: number
   statuses: import('./CombatTarget').CombatTargetState['statuses']
   statSources: StatSourceBreakdown
   computedStats: ComputedWizardStats
@@ -56,10 +114,15 @@ export function createWizard(x: number, y: number, equippedWand = createStarterW
   const effects = computeEquippedWandEffects(equippedWand)
   statSources.wandBonuses = effects.attributeBonuses
   const computedStats = computeWizardStats(statSources, effects.magicRegenBonus)
+  const defaultAppearance = createDefaultWizardAppearance()
+  const initialWardrobe = createInitialWardrobeState(defaultAppearance)
   return {
-    appearance: createDefaultWizardAppearance(),
-    statuses: {}, statSources, computedStats, equippedWand, wandVisualTheme: effects.visualTheme,
-    specialChargeMultiplier: effects.specialChargeMultiplier, activeWandPassives: effects.activePassives,
+    appearance: defaultAppearance,
+    wardrobe: initialWardrobe,
+    transmog: createInitialTransmogState(initialWardrobe),
+    facing8Dir: 'down',
+    statuses: {}, statSources, computedStats, equippedWand, wand: createInitialWandState(), wandVisualTheme: effects.visualTheme,
+    specialChargeMultiplier: effects.specialChargeMultiplier, spellCooldownMultiplier: 1, activeWandPassives: effects.activePassives,
     id: 'player',
     ...createStability(),
     position: { x, y },
@@ -93,19 +156,71 @@ export function clampWizardVitals(wizard: WizardState): void {
   wizard.specialCharge = Number.isFinite(wizard.specialCharge) ? Math.max(0, Math.min(100, wizard.specialCharge)) : 0
 }
 
-export function recalculateWizardStats(wizard: WizardState): void {
+export interface RecalculateWizardStatsOptions {
+  relicBonuses?: import('../progression/StatsTypes').AttributeValues
+  stabilityBonus?: number
+  cooldownReduction?: number
+  combatPowerOverride?: number
+}
+
+export function recalculateWizardStats(wizard: WizardState, options?: RecalculateWizardStatsOptions): void {
   const effects = computeEquippedWandEffects(wizard.equippedWand)
-  wizard.statSources.wandBonuses = effects.attributeBonuses
+  const wandStats = computeWandStats(wizard.wand)
+  wizard.statSources.wandBonuses = {
+    hp: effects.attributeBonuses.hp + wandStats.attributesDelta.hp,
+    attack: effects.attributeBonuses.attack + wandStats.attributesDelta.attack,
+    defense: effects.attributeBonuses.defense + wandStats.attributesDelta.defense,
+    magic: effects.attributeBonuses.magic + wandStats.attributesDelta.magic,
+    critDamage: Number((effects.attributeBonuses.critDamage + wandStats.attributesDelta.critDamage).toFixed(4)),
+    goldGain: effects.attributeBonuses.goldGain + wandStats.attributesDelta.goldGain,
+  }
+  if (options?.relicBonuses) {
+    wizard.statSources.relicBonuses = { ...options.relicBonuses }
+  }
   wizard.activeWandPassives = effects.activePassives
-  wizard.specialChargeMultiplier = effects.specialChargeMultiplier
-  wizard.wandVisualTheme = effects.visualTheme
-  const stats = computeWizardStats(wizard.statSources, effects.magicRegenBonus)
+  wizard.specialChargeMultiplier = Number(
+    (effects.specialChargeMultiplier + (wandStats.pcDelta > 0 ? wandStats.specialChargeBonus : 0)).toFixed(4),
+  )
+  const isCustomWand =
+    wizard.wand.upgradeLevel > 1 ||
+    wizard.wand.rarityTier !== 'apprentice' ||
+    wizard.wand.ceremonyCompleted ||
+    wizard.wand.woodId !== 'holly' ||
+    wizard.wand.coreId !== 'phoenix_feather'
+  if (isCustomWand) {
+    const coreMeta = WAND_CORE_CATALOG[wizard.wand.coreId]
+    wizard.wandVisualTheme = {
+      primaryColor: coreMeta.auraColor,
+      trailColor: coreMeta.trailColor,
+      shieldColor: coreMeta.glowColor,
+      hasUltimateAura: wizard.wand.rarityTier === 'legendary' || wizard.wand.rarityTier === 'mythic',
+    }
+  } else {
+    wizard.wandVisualTheme = effects.visualTheme
+  }
+  const totalCooldownReduction = (options?.cooldownReduction ?? 0) + wandStats.cooldownReductionDelta
+  if (options?.cooldownReduction !== undefined || wandStats.cooldownReductionDelta > 0) {
+    wizard.spellCooldownMultiplier = Math.max(0.55, Number((1 - totalCooldownReduction).toFixed(4)))
+  }
+  const stats = computeWizardStats(
+    wizard.statSources,
+    effects.magicRegenBonus + (wandStats.pcDelta > 0 ? wandStats.magicRegenBonus : 0),
+  )
+  if (options?.combatPowerOverride !== undefined && Number.isFinite(options.combatPowerOverride)) {
+    stats.combatPower = Math.round(options.combatPowerOverride)
+  }
   const hpFraction = wizard.maxHp > 0 && Number.isFinite(wizard.hp) ? wizard.hp / wizard.maxHp : 0
   wizard.hp = Math.min(stats.maxHp, Math.max(0, hpFraction * stats.maxHp))
   wizard.maxHp = stats.maxHp
   wizard.magic = Math.min(Number.isFinite(wizard.magic) ? wizard.magic : 0, stats.maxMagic)
   wizard.maxMagic = stats.maxMagic
   wizard.magicRegenPerSec = stats.magicRegenPerSec
+  if (options?.stabilityBonus !== undefined) {
+    const nextMaxStability = 100 + Math.max(0, options.stabilityBonus)
+    const stabFraction = wizard.maxStability > 0 && Number.isFinite(wizard.stability) ? wizard.stability / wizard.maxStability : 1
+    wizard.maxStability = nextMaxStability
+    wizard.stability = Math.min(nextMaxStability, Math.max(0, stabFraction * nextMaxStability))
+  }
   wizard.computedStats = stats
   clampWizardVitals(wizard)
 }
@@ -142,4 +257,5 @@ export function updateWizardMovement(wizard: WizardState, intent: MovementIntent
   } else if (magnitude > 0) {
     wizard.facingAngle = Math.atan2(moveY, moveX)
   }
+  wizard.facing8Dir = facing8DirFromVector(v.x, v.y, wizard.facingAngle)
 }

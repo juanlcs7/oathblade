@@ -1,7 +1,23 @@
 export type AcademyHouseId = 'ignisval' | 'aethelgard' | 'viperion' | 'terravale'
-export type SkinToneId = 'fair' | 'warm' | 'olive' | 'brown' | 'deep'
-export type HairStyleId = 'short_messy' | 'side_part' | 'long_flowing' | 'tied_bun'
-export type HairColorId = 'black' | 'chestnut' | 'auburn' | 'blonde' | 'silver'
+export type SkinToneId = 'fair' | 'warm' | 'olive' | 'tan' | 'brown' | 'deep'
+export type HairStyleId =
+  | 'short_messy'
+  | 'long_flowing'
+  | 'side_braid'
+  | 'side_part'
+  | 'tied_bun'
+  | 'asym_fringe'
+  | 'curly_volume'
+  | 'styled_buzz'
+export type HairColorId =
+  | 'black'
+  | 'chestnut'
+  | 'auburn'
+  | 'blonde'
+  | 'silver'
+  | 'midnight_blue'
+  | 'emerald_green'
+  | 'burgundy'
 
 export interface AcademyHouseDefinition {
   id: AcademyHouseId
@@ -96,6 +112,7 @@ export const SKIN_TONE_OPTIONS: ReadonlyArray<{ id: SkinToneId; label: string; h
   { id: 'fair', label: 'Clara', hex: '#f8d5b8' },
   { id: 'warm', label: 'Dourada', hex: '#f1c27d' },
   { id: 'olive', label: 'Oliva', hex: '#d4a373' },
+  { id: 'tan', label: 'Bronzeada', hex: '#bc8458' },
   { id: 'brown', label: 'Castanha', hex: '#a16b47' },
   { id: 'deep', label: 'Escura', hex: '#6b4226' },
 ]
@@ -105,6 +122,10 @@ export const HAIR_STYLE_OPTIONS: ReadonlyArray<{ id: HairStyleId; label: string 
   { id: 'side_part', label: 'Risca Lateral' },
   { id: 'long_flowing', label: 'Longo Solto' },
   { id: 'tied_bun', label: 'Coque Preso' },
+  { id: 'side_braid', label: 'Trança Lateral' },
+  { id: 'asym_fringe', label: 'Franja Assimétrica' },
+  { id: 'curly_volume', label: 'Cacheado Volumoso' },
+  { id: 'styled_buzz', label: 'Raspado Estilizado' },
 ]
 
 export const HAIR_COLOR_OPTIONS: ReadonlyArray<{ id: HairColorId; label: string; hex: string }> = [
@@ -113,7 +134,40 @@ export const HAIR_COLOR_OPTIONS: ReadonlyArray<{ id: HairColorId; label: string;
   { id: 'auburn', label: 'Ruivo', hex: '#9a3412' },
   { id: 'blonde', label: 'Loiro', hex: '#d9a441' },
   { id: 'silver', label: 'Prateado', hex: '#cbd5e1' },
+  { id: 'midnight_blue', label: 'Azul Meia-Noite', hex: '#1e3a8a' },
+  { id: 'emerald_green', label: 'Verde Esmeralda', hex: '#065f46' },
+  { id: 'burgundy', label: 'Borgonha', hex: '#881337' },
 ]
+
+export function isValidSkinToneId(value: unknown): value is SkinToneId {
+  return typeof value === 'string' && SKIN_TONE_OPTIONS.some(o => o.id === value)
+}
+
+export function isValidHairStyleId(value: unknown): value is HairStyleId {
+  return typeof value === 'string' && HAIR_STYLE_OPTIONS.some(o => o.id === value)
+}
+
+export function isValidHairColorId(value: unknown): value is HairColorId {
+  return typeof value === 'string' && HAIR_COLOR_OPTIONS.some(o => o.id === value)
+}
+
+export function normalizeWizardAppearance(raw?: Partial<WizardAppearance> | null): WizardAppearance {
+  const defaults = createDefaultWizardAppearance()
+  if (!raw || typeof raw !== 'object') return defaults
+  return {
+    studentName:
+      typeof raw.studentName === 'string' && raw.studentName.trim().length > 0
+        ? raw.studentName.trim().slice(0, 24)
+        : defaults.studentName,
+    skinToneId: isValidSkinToneId(raw.skinToneId) ? raw.skinToneId : defaults.skinToneId,
+    hairStyleId: isValidHairStyleId(raw.hairStyleId) ? raw.hairStyleId : defaults.hairStyleId,
+    hairColorId: isValidHairColorId(raw.hairColorId) ? raw.hairColorId : defaults.hairColorId,
+    houseId:
+      typeof raw.houseId === 'string' && ACADEMY_HOUSE_IDS.includes(raw.houseId as AcademyHouseId)
+        ? (raw.houseId as AcademyHouseId)
+        : defaults.houseId,
+  }
+}
 
 export function getSkinToneHex(id: SkinToneId): string {
   return SKIN_TONE_OPTIONS.find(o => o.id === id)?.hex ?? '#f1c27d'

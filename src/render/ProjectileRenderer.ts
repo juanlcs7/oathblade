@@ -118,24 +118,24 @@ export class ProjectileRenderer {
         ctx.save()
         ctx.translate(event.position.x, event.position.y)
         ctx.globalAlpha = 1 - phase
-        ctx.shadowColor = '#22d3ee'
-        ctx.shadowBlur = 16
-        ctx.strokeStyle = '#34d399'
-        ctx.lineWidth = 3 * (1 - phase)
+        ctx.shadowColor = '#10b981'
+        ctx.shadowBlur = 18
+        ctx.strokeStyle = '#10b981'
+        ctx.lineWidth = 3.5 * (1 - phase)
         ctx.beginPath()
-        ctx.arc(0, 0, 14 + 44 * phase, 0, Math.PI * 2)
+        ctx.arc(0, 0, 14 + 48 * phase, 0, Math.PI * 2)
         ctx.stroke()
-        ctx.strokeStyle = '#22d3ee'
-        ctx.lineWidth = 2 * (1 - phase)
+        ctx.strokeStyle = '#fbbf24'
+        ctx.lineWidth = 2.2 * (1 - phase)
         ctx.beginPath()
-        ctx.arc(0, 0, 8 + 28 * phase, 0, Math.PI * 2)
+        ctx.arc(0, 0, 8 + 32 * phase, 0, Math.PI * 2)
         ctx.stroke()
-        for (let i = 0; i < 8; i++) {
-          const angle = i * Math.PI / 4 + phase * 1.4
-          const dist = 10 + phase * 30
-          ctx.fillStyle = i % 2 === 0 ? '#10b981' : '#67e8f9'
+        for (let i = 0; i < 10; i++) {
+          const angle = i * (Math.PI / 5) + phase * 1.6
+          const dist = 10 + phase * 34
+          ctx.fillStyle = i % 2 === 0 ? '#10b981' : '#fbbf24'
           ctx.beginPath()
-          ctx.arc(Math.cos(angle) * dist, Math.sin(angle) * dist - phase * 18, 4 * (1 - phase), 0, Math.PI * 2)
+          ctx.arc(Math.cos(angle) * dist, Math.sin(angle) * dist - phase * 24, 4.5 * (1 - phase), 0, Math.PI * 2)
           ctx.fill()
         }
         ctx.restore()

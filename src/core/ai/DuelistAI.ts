@@ -7,6 +7,9 @@ import { SPELLS, type SpellId } from '../combat/Spells'
 import { isTargetStunned } from '../combat/StatusEffects'
 import { resolveWizardCollisions, type WallCollider } from '../physics/Collision'
 import { sweepRect } from '../physics/Sweep'
+import type { MovingStaircaseState } from '../world/MovingStaircaseSystem'
+import type { RoomDefinition } from '../world/RoomTypes'
+import { resolveEntityMovement } from '../world/WalkabilityValidator'
 import type { DuelistActionCommand, DuelistDifficultyProfile, RivalDuelistState } from './DuelistTypes'
 
 export const CASSIAN_PROFILE: DuelistDifficultyProfile = {
@@ -24,8 +27,14 @@ export function createRivalDuelist(profile: DuelistDifficultyProfile, spawnPos: 
     strafeSign: 1, strafeTimer: 1.8, parryCredit: 1 - profile.parryChance, aiIntentLabel: 'spacing' }
 }
 
-export function updateDuelistAI({ duelist: d, wizard, projectiles, walls, dt }: {
-  duelist: RivalDuelistState; wizard: WizardState; projectiles: ProjectileEntity[]; walls: WallCollider[]; dt: number
+export function updateDuelistAI({ duelist: d, wizard, projectiles, walls, dt, room, movingStaircase }: {
+  duelist: RivalDuelistState
+  wizard: WizardState
+  projectiles: ProjectileEntity[]
+  walls: WallCollider[]
+  dt: number
+  room?: RoomDefinition
+  movingStaircase?: MovingStaircaseState
 }): DuelistActionCommand {
   if (!Number.isFinite(dt) || dt <= 0) return 'idle'
   const decay = (time: number) => Math.max(0, time - dt)
@@ -69,8 +78,19 @@ export function updateDuelistAI({ duelist: d, wizard, projectiles, walls, dt }: 
   const lateral = d.strafeSign * 0.55
   const speed = d.profile.moveSpeed * (d.statuses.rooted ? 0 : d.statuses.chilled ? 0.6 : 1) / Math.hypot(radial, lateral)
   d.velocity = { x: (x * radial - y * lateral) * speed, y: (y * radial + x * lateral) * speed }
-  d.position.x += d.velocity.x * dt
-  d.position.y += d.velocity.y * dt
+  const nextX = d.position.x + d.velocity.x * dt
+  const nextY = d.position.y + d.velocity.y * dt
+  if (room) {
+    const resolved = resolveEntityMovement(room, d.position.x, d.position.y, nextX, nextY, d.radius, movingStaircase)
+    d.position.x = resolved.x
+    d.position.y = resolved.y
+    if (resolved.didCollide) {
+      d.strafeSign = d.strafeSign === 1 ? -1 : 1
+    }
+  } else {
+    d.position.x = nextX
+    d.position.y = nextY
+  }
   resolveWizardCollisions(d, walls)
   const aimX = wizard.position.x - d.position.x, aimY = wizard.position.y - d.position.y
   d.facingAngle = Math.atan2(aimY, aimX)

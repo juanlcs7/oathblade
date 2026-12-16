@@ -1,5 +1,13 @@
 import type { Rect, Size, Vector2D } from '../../shared/types'
 import type { WallCollider } from '../physics/Collision'
+import {
+  BRUMA_ALTA_SIZE,
+  BRUMA_TAVERN_2F_SIZE,
+  buildBrumaAltaProps,
+  buildBrumaAltaWalls,
+  buildTavern2fProps,
+  buildTavern2fWalls,
+} from './BrumaAltaWorld'
 import type { RoomDefinition, RoomId, RoomPortal } from './RoomTypes'
 
 const names: Record<RoomId, string> = {
@@ -20,13 +28,15 @@ const names: Record<RoomId, string> = {
   dormitory_aethelgard: 'Sala Comunal Aethelgard',
   dormitory_viperion: 'Sala Comunal Viperion',
   dormitory_terravale: 'Sala Comunal Terravale',
+  bruma_alta_valley: 'Vila de Bruma-Alta',
+  bruma_alta_tavern_2f: 'Mezanino dos Três Caldeirões (2º Andar)',
 }
 
 const courtyard = { width: 1600, height: 1200 }
 const arena = { width: 1300, height: 900 }
 const wing = { width: 900, height: 700 }
 const chamber = { width: 700, height: 600 }
-const grounds = { width: 1280, height: 960 }
+const grounds = { width: 1920, height: 1440 }
 const blackLake = { width: 1280, height: 880 }
 const greenhouse = { width: 1120, height: 880 }
 const greatHall = { width: 1280, height: 1040 }
@@ -69,7 +79,7 @@ export const CASTLE_ROOMS: Record<RoomId, RoomDefinition> = {
       portal('northwest', { x: -448, y: -576, width: 128, height: 32 }, 'grand_staircase', { x: 0, y: 460 }),
       portal('east', { x: 744, y: -64, width: 32, height: 128 }, 'wand_workshop', { x: -336, y: 0 }),
       portal('west', { x: -776, y: -64, width: 32, height: 128 }, 'library', { x: 336, y: 0 }),
-      portal('south', { x: -64, y: 544, width: 128, height: 32 }, 'castle_grounds', { x: 0, y: -390 }),
+      portal('south', { x: -64, y: 544, width: 128, height: 32 }, 'castle_grounds', { x: 0, y: -610 }),
       portal('southeast', { x: 564, y: 544, width: 128, height: 32 }, 'secret_chamber', { x: 0, y: -180 }),
       portal('southwest', { x: -480, y: 544, width: 128, height: 32 }, 'boss_sanctum', { x: 0, y: 400 }),
     ],
@@ -92,6 +102,9 @@ export const CASTLE_ROOMS: Record<RoomId, RoomDefinition> = {
     }, {
       id: 'courtyard_hearth', kind: 'fast_travel_hearth', label: 'Lareira de Viagem Rápida',
       bounds: { x: 180, y: -130, width: 56, height: 34 }, interactRadius: 80,
+    }, {
+      id: 'clue_rune_courtyard', kind: 'quest_clue', label: 'Marca Rúnica do Sol', solid: false,
+      bounds: { x: 220, y: 180, width: 32, height: 32 }, interactRadius: 76,
     }],
   },
   dueling_club: {
@@ -147,6 +160,9 @@ export const CASTLE_ROOMS: Record<RoomId, RoomDefinition> = {
     }, {
       id: 'library_hearth', kind: 'fast_travel_hearth', label: 'Lareira de Viagem Rápida',
       bounds: { x: -240, y: -17, width: 56, height: 34 }, interactRadius: 80,
+    }, {
+      id: 'clue_library_guardian_note', kind: 'quest_clue', label: 'Pergaminho do Guardião', solid: false,
+      bounds: { x: 130, y: -120, width: 32, height: 32 }, interactRadius: 76,
     }],
   },
   boss_sanctum: {
@@ -183,36 +199,61 @@ export const CASTLE_ROOMS: Record<RoomId, RoomDefinition> = {
   castle_grounds: {
     id: 'castle_grounds', name: names.castle_grounds, subtitle: 'Bosque & Alamedas Externas',
     floorId: 'grounds', zoneLabel: 'Área Externa',
-    ambientTheme: 'grounds', size: grounds, spawnPoint: { x: 0, y: -390 },
+    ambientTheme: 'grounds', size: grounds, spawnPoint: { x: 0, y: -610 },
     walls: [
       ...perimeter(grounds),
-      wall('tree-nw', -380, -300, 96, 96),
-      wall('tree-ne', 284, -300, 96, 96),
-      wall('tree-sw', -380, 196, 96, 96),
-      wall('tree-se', 284, 196, 96, 96),
-      wall('bed-west', -240, -150, 88, 52),
-      wall('bed-east', 152, 98, 88, 52),
+      // Árvores centenárias nos 4 quadrantes (carvalhos antigos e salgueiros)
+      wall('tree-nw-1', -740, -520, 108, 108),
+      wall('tree-nw-2', -320, -510, 104, 104),
+      wall('tree-ne-1', 632, -520, 108, 108),
+      wall('tree-ne-2', 216, -510, 104, 104),
+      wall('tree-sw-1', -740, 412, 108, 108),
+      wall('tree-sw-2', -320, 440, 104, 104),
+      wall('tree-se-1', 632, 412, 108, 108),
+      wall('tree-se-2', 216, 440, 104, 104),
+      // Canteiros floridos talhados em pedra ao redor da praça central
+      wall('bed-nw', -320, -210, 104, 58),
+      wall('bed-ne', 216, -210, 104, 58),
+      wall('bed-sw', -320, 152, 104, 58),
+      wall('bed-se', 216, 152, 104, 58),
+      // Marcos naturais dos quadrantes (Pérgola NW, Lago Ornamental NE, Menires SW)
+      wall('pergola-nw', -610, -350, 160, 112, 'grounds_pergola'),
+      wall('pond-ne', 410, -360, 210, 140, 'grounds_pond'),
+      wall('menhir-sw', -540, 250, 110, 96, 'grounds_menhirs'),
     ],
     portals: [
-      portal('north', { x: -64, y: -456, width: 128, height: 32 }, 'central_courtyard', { x: 0, y: 470 }),
-      portal('east', { x: 584, y: -64, width: 32, height: 128 }, 'black_lake_bridge', { x: -540, y: 0 }),
-      portal('west', { x: -616, y: -64, width: 32, height: 128 }, 'herbology_greenhouse', { x: 460, y: 0 }),
+      portal('north', { x: -64, y: -696, width: 128, height: 32 }, 'central_courtyard', { x: 0, y: 470 }),
+      portal('south', { x: -64, y: 664, width: 128, height: 32 }, 'bruma_alta_valley', { x: -2060, y: 0 }),
+      portal('east', { x: 904, y: -64, width: 32, height: 128 }, 'black_lake_bridge', { x: -540, y: 0 }),
+      portal('west', { x: -936, y: -64, width: 32, height: 128 }, 'herbology_greenhouse', { x: 460, y: 0 }),
     ],
     props: [{
       id: 'grounds_hearth', kind: 'fast_travel_hearth', label: 'Lareira de Viagem Rápida',
-      bounds: { x: -28, y: -230, width: 56, height: 34 }, interactRadius: 80,
+      bounds: { x: -28, y: -250, width: 56, height: 34 }, interactRadius: 80,
+    }, {
+      id: 'grounds_lantern_n1', kind: 'garden_lantern', label: 'Lampião do Jardim',
+      bounds: { x: -108, y: -510, width: 20, height: 28 }, interactRadius: 0, solid: false,
+    }, {
+      id: 'grounds_lantern_n2', kind: 'garden_lantern', label: 'Lampião do Jardim',
+      bounds: { x: 88, y: -510, width: 20, height: 28 }, interactRadius: 0, solid: false,
     }, {
       id: 'grounds_lantern_nw', kind: 'garden_lantern', label: 'Lampião do Jardim',
-      bounds: { x: -120, y: -330, width: 20, height: 28 }, interactRadius: 0, solid: false,
+      bounds: { x: -136, y: -154, width: 20, height: 28 }, interactRadius: 0, solid: false,
     }, {
       id: 'grounds_lantern_ne', kind: 'garden_lantern', label: 'Lampião do Jardim',
-      bounds: { x: 100, y: -330, width: 20, height: 28 }, interactRadius: 0, solid: false,
+      bounds: { x: 116, y: -154, width: 20, height: 28 }, interactRadius: 0, solid: false,
     }, {
       id: 'grounds_lantern_sw', kind: 'garden_lantern', label: 'Lampião do Jardim',
-      bounds: { x: -120, y: 120, width: 20, height: 28 }, interactRadius: 0, solid: false,
+      bounds: { x: -136, y: 126, width: 20, height: 28 }, interactRadius: 0, solid: false,
     }, {
       id: 'grounds_lantern_se', kind: 'garden_lantern', label: 'Lampião do Jardim',
-      bounds: { x: 100, y: 120, width: 20, height: 28 }, interactRadius: 0, solid: false,
+      bounds: { x: 116, y: 126, width: 20, height: 28 }, interactRadius: 0, solid: false,
+    }, {
+      id: 'grounds_lantern_w', kind: 'garden_lantern', label: 'Lampião do Jardim',
+      bounds: { x: -640, y: -96, width: 20, height: 28 }, interactRadius: 0, solid: false,
+    }, {
+      id: 'grounds_lantern_e', kind: 'garden_lantern', label: 'Lampião do Jardim',
+      bounds: { x: 620, y: -96, width: 20, height: 28 }, interactRadius: 0, solid: false,
     }],
   },
   black_lake_bridge: {
@@ -233,7 +274,7 @@ export const CASTLE_ROOMS: Record<RoomId, RoomDefinition> = {
       wall('water-south-pier', 240, 276, 120, 140),
     ],
     portals: [
-      portal('west', { x: -616, y: -64, width: 32, height: 128 }, 'castle_grounds', { x: 520, y: 0 }),
+      portal('west', { x: -616, y: -64, width: 32, height: 128 }, 'castle_grounds', { x: 830, y: 0 }),
     ],
     props: [{
       id: 'lake_hearth', kind: 'fast_travel_hearth', label: 'Lareira de Viagem Rápida',
@@ -264,7 +305,7 @@ export const CASTLE_ROOMS: Record<RoomId, RoomDefinition> = {
       wall('planter-se', 80, 208, 220, 72),
     ],
     portals: [
-      portal('east', { x: 504, y: -64, width: 32, height: 128 }, 'castle_grounds', { x: -550, y: 0 }),
+      portal('east', { x: 504, y: -64, width: 32, height: 128 }, 'castle_grounds', { x: -860, y: 0 }),
     ],
     props: [{
       id: 'herbology_table', kind: 'herbology_table', label: 'Bancada de Herbologia',
@@ -337,6 +378,9 @@ export const CASTLE_ROOMS: Record<RoomId, RoomDefinition> = {
     }, {
       id: 'stair_control_pedestal', kind: 'stair_control_pedestal', label: 'Alavanca Rúnica das Escadas',
       bounds: { x: 74, y: -17, width: 38, height: 34 }, interactRadius: 82,
+    }, {
+      id: 'clue_rune_staircase', kind: 'quest_clue', label: 'Marca Rúnica do Movimento', solid: false,
+      bounds: { x: -16, y: 80, width: 32, height: 32 }, interactRadius: 76,
     }],
   },
   charms_classroom: {
@@ -383,6 +427,9 @@ export const CASTLE_ROOMS: Record<RoomId, RoomDefinition> = {
     }, {
       id: 'potions_hearth', kind: 'fast_travel_hearth', label: 'Lareira de Viagem Rápida',
       bounds: { x: 340, y: -340, width: 56, height: 34 }, interactRadius: 80,
+    }, {
+      id: 'clue_rune_potions', kind: 'quest_clue', label: 'Marca Rúnica da Alquimia', solid: false,
+      bounds: { x: 200, y: -120, width: 32, height: 32 }, interactRadius: 76,
     }],
   },
   dormitory_ignisval: {
@@ -391,20 +438,22 @@ export const CASTLE_ROOMS: Record<RoomId, RoomDefinition> = {
     ambientTheme: 'dormitory', size: dormitorySize, spawnPoint: { x: -420, y: 0 },
     walls: [
       ...perimeter(dormitorySize),
-      wall('bed-ignisval-nw', -410, -340, 120, 72, 'canopy_bed_ignisval'),
-      wall('bed-ignisval-ne', 290, -340, 120, 72, 'canopy_bed_ignisval'),
-      wall('chair-ignisval-sw', -280, 120, 72, 64, 'house_armchair_ignisval'),
-      wall('chair-ignisval-se', 208, 120, 72, 64, 'house_armchair_ignisval'),
+      wall('bed-ignisval-nw', -420, -356, 128, 72, 'canopy_bed_ignisval'),
+      wall('bed-ignisval-ne', 240, -356, 128, 72, 'canopy_bed_ignisval'),
+      wall('bed-ignisval-sw', -420, 276, 128, 72, 'canopy_bed_ignisval'),
+      wall('sofa-ignisval-center', 28, -52, 56, 104, 'ignisval_sofa'),
+      wall('chair-ignisval-n', 148, -142, 72, 58, 'house_armchair_ignisval'),
+      wall('chair-ignisval-s', 148, 84, 72, 58, 'house_armchair_ignisval'),
     ],
     portals: [
       portal('west', { x: -496, y: -64, width: 32, height: 128 }, 'grand_staircase', { x: 420, y: -356 }),
     ],
     props: [{
       id: 'chest_ignisval', kind: 'house_personal_chest', label: 'Baú Pessoal da Casa', houseId: 'ignisval',
-      bounds: { x: -30, y: -260, width: 60, height: 34 }, interactRadius: 82,
+      bounds: { x: -30, y: -346, width: 60, height: 34 }, interactRadius: 82,
     }, {
       id: 'hearth_ignisval', kind: 'fast_travel_hearth', label: 'Lareira de Viagem Rápida',
-      bounds: { x: -28, y: 140, width: 56, height: 34 }, interactRadius: 80,
+      bounds: { x: 356, y: -18, width: 56, height: 36 }, interactRadius: 80,
     }],
   },
   dormitory_aethelgard: {
@@ -413,20 +462,26 @@ export const CASTLE_ROOMS: Record<RoomId, RoomDefinition> = {
     ambientTheme: 'dormitory', size: dormitorySize, spawnPoint: { x: 420, y: 0 },
     walls: [
       ...perimeter(dormitorySize),
-      wall('bed-aethelgard-nw', -410, -340, 120, 72, 'canopy_bed_aethelgard'),
-      wall('bed-aethelgard-ne', 290, -340, 120, 72, 'canopy_bed_aethelgard'),
-      wall('chair-aethelgard-sw', -280, 120, 72, 64, 'house_armchair_aethelgard'),
-      wall('chair-aethelgard-se', 208, 120, 72, 64, 'house_armchair_aethelgard'),
+      wall('shelf-aethelgard-w1', -430, -176, 48, 124, 'aethelgard_bookshelf'),
+      wall('shelf-aethelgard-w2', -430, 52, 48, 124, 'aethelgard_bookshelf'),
+      wall('shelf-aethelgard-e1', 300, -240, 48, 110, 'aethelgard_bookshelf'),
+      wall('study-aethelgard-w', -296, -54, 96, 62, 'aethelgard_study_table'),
+      wall('study-aethelgard-e', 180, -108, 96, 62, 'aethelgard_study_table'),
+      wall('bed-aethelgard-sw', -420, 292, 128, 72, 'canopy_bed_aethelgard'),
+      wall('bed-aethelgard-se', 292, 292, 128, 72, 'canopy_bed_aethelgard'),
     ],
     portals: [
       portal('east', { x: 464, y: -64, width: 32, height: 128 }, 'grand_staircase', { x: -420, y: -356 }),
     ],
     props: [{
       id: 'chest_aethelgard', kind: 'house_personal_chest', label: 'Baú Pessoal da Casa', houseId: 'aethelgard',
-      bounds: { x: -30, y: -260, width: 60, height: 34 }, interactRadius: 82,
+      bounds: { x: -240, y: -332, width: 60, height: 34 }, interactRadius: 82,
     }, {
       id: 'hearth_aethelgard', kind: 'fast_travel_hearth', label: 'Lareira de Viagem Rápida',
-      bounds: { x: -28, y: 140, width: 56, height: 34 }, interactRadius: 80,
+      bounds: { x: -28, y: 318, width: 56, height: 34 }, interactRadius: 80,
+    }, {
+      id: 'clue_observatory_astrolabe', kind: 'quest_clue', label: 'Astrolábio Celestial', solid: false,
+      bounds: { x: -16, y: -280, width: 36, height: 36 }, interactRadius: 80,
     }],
   },
   dormitory_viperion: {
@@ -435,20 +490,24 @@ export const CASTLE_ROOMS: Record<RoomId, RoomDefinition> = {
     ambientTheme: 'dormitory', size: dormitorySize, spawnPoint: { x: 0, y: -340 },
     walls: [
       ...perimeter(dormitorySize),
-      wall('bed-viperion-nw', -410, -340, 120, 72, 'canopy_bed_viperion'),
-      wall('bed-viperion-ne', 290, -340, 120, 72, 'canopy_bed_viperion'),
-      wall('chair-viperion-sw', -280, 120, 72, 64, 'house_armchair_viperion'),
-      wall('chair-viperion-se', 208, 120, 72, 64, 'house_armchair_viperion'),
+      wall('pillar-viperion-nw', -184, -196, 44, 48, 'viperion_pillar'),
+      wall('pillar-viperion-ne', 140, -196, 44, 48, 'viperion_pillar'),
+      wall('pillar-viperion-sw', -184, 52, 44, 48, 'viperion_pillar'),
+      wall('pillar-viperion-se', 140, 52, 44, 48, 'viperion_pillar'),
+      wall('sofa-viperion-w', -216, 178, 108, 52, 'viperion_sofa'),
+      wall('sofa-viperion-e', 108, 178, 108, 52, 'viperion_sofa'),
+      wall('bed-viperion-w', -444, -92, 128, 72, 'canopy_bed_viperion'),
+      wall('bed-viperion-e', 316, -92, 128, 72, 'canopy_bed_viperion'),
     ],
     portals: [
       portal('north', { x: -64, y: -416, width: 128, height: 32 }, 'potions_dungeon', { x: 0, y: 320 }),
     ],
     props: [{
       id: 'chest_viperion', kind: 'house_personal_chest', label: 'Baú Pessoal da Casa', houseId: 'viperion',
-      bounds: { x: -30, y: -260, width: 60, height: 34 }, interactRadius: 82,
+      bounds: { x: 250, y: -250, width: 60, height: 34 }, interactRadius: 82,
     }, {
       id: 'hearth_viperion', kind: 'fast_travel_hearth', label: 'Lareira de Viagem Rápida',
-      bounds: { x: -28, y: 140, width: 56, height: 34 }, interactRadius: 80,
+      bounds: { x: -28, y: 316, width: 56, height: 34 }, interactRadius: 80,
     }],
   },
   dormitory_terravale: {
@@ -457,20 +516,56 @@ export const CASTLE_ROOMS: Record<RoomId, RoomDefinition> = {
     ambientTheme: 'dormitory', size: dormitorySize, spawnPoint: { x: -420, y: 0 },
     walls: [
       ...perimeter(dormitorySize),
-      wall('bed-terravale-nw', -410, -340, 120, 72, 'canopy_bed_terravale'),
-      wall('bed-terravale-ne', 290, -340, 120, 72, 'canopy_bed_terravale'),
-      wall('chair-terravale-sw', -280, 120, 72, 64, 'house_armchair_terravale'),
-      wall('chair-terravale-se', 208, 120, 72, 64, 'house_armchair_terravale'),
+      wall('table-terravale-center', -46, -38, 92, 76, 'terravale_round_table'),
+      wall('chair-terravale-nw', -164, -94, 72, 60, 'house_armchair_terravale'),
+      wall('chair-terravale-sw', -164, 54, 72, 60, 'house_armchair_terravale'),
+      wall('chair-terravale-e', 92, -30, 72, 60, 'house_armchair_terravale'),
+      wall('planter-terravale-n1', -380, -366, 136, 54, 'terravale_planter'),
+      wall('planter-terravale-n2', 40, -366, 136, 54, 'terravale_planter'),
+      wall('planter-terravale-s1', -380, 304, 136, 54, 'terravale_planter'),
+      wall('bed-terravale-ne', 298, -330, 128, 72, 'canopy_bed_terravale'),
+      wall('bed-terravale-se', 298, 246, 128, 72, 'canopy_bed_terravale'),
     ],
     portals: [
       portal('west', { x: -496, y: -64, width: 32, height: 128 }, 'great_hall', { x: 500, y: 364 }),
     ],
     props: [{
       id: 'chest_terravale', kind: 'house_personal_chest', label: 'Baú Pessoal da Casa', houseId: 'terravale',
-      bounds: { x: -30, y: -260, width: 60, height: 34 }, interactRadius: 82,
+      bounds: { x: -240, y: -230, width: 60, height: 34 }, interactRadius: 82,
     }, {
       id: 'hearth_terravale', kind: 'fast_travel_hearth', label: 'Lareira de Viagem Rápida',
-      bounds: { x: -28, y: 140, width: 56, height: 34 }, interactRadius: 80,
+      bounds: { x: -28, y: 274, width: 56, height: 34 }, interactRadius: 80,
     }],
+  },
+  bruma_alta_valley: {
+    id: 'bruma_alta_valley',
+    name: names.bruma_alta_valley,
+    subtitle: 'Estrada do Vale & Vila Nevada',
+    floorId: 'grounds',
+    zoneLabel: 'Área Externa • Vila de Bruma-Alta',
+    ambientTheme: 'village',
+    size: BRUMA_ALTA_SIZE,
+    spawnPoint: { x: -2060, y: 0 },
+    walls: buildBrumaAltaWalls(),
+    portals: [
+      portal('west', { x: -2176, y: -72, width: 32, height: 144 }, 'castle_grounds', { x: 0, y: 600 }),
+      portal('tavern_stairs_up', { x: -136, y: -592, width: 56, height: 40 }, 'bruma_alta_tavern_2f', { x: 340, y: 200 }),
+    ],
+    props: buildBrumaAltaProps(),
+  },
+  bruma_alta_tavern_2f: {
+    id: 'bruma_alta_tavern_2f',
+    name: names.bruma_alta_tavern_2f,
+    subtitle: 'Varanda Interna, Cabines VIP & Alaúde',
+    floorId: 'grounds',
+    zoneLabel: 'Vila de Bruma-Alta • 2º Andar',
+    ambientTheme: 'dormitory',
+    size: BRUMA_TAVERN_2F_SIZE,
+    spawnPoint: { x: 340, y: 200 },
+    walls: buildTavern2fWalls(),
+    portals: [
+      portal('tavern_stairs_down', { x: 372, y: 268, width: 64, height: 48 }, 'bruma_alta_valley', { x: -120, y: -510 }),
+    ],
+    props: buildTavern2fProps(),
   },
 }

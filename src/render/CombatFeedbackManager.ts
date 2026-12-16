@@ -102,8 +102,8 @@ export class CombatFeedbackManager {
 
   shake(ctx: CanvasRenderingContext2D) {
     if (this.trauma <= 0) return
-    const amplitude = 16 * this.trauma ** 2
-    ctx.translate((Math.random() * 2 - 1) * amplitude, (Math.random() * 2 - 1) * amplitude)
+    const amplitude = Math.min(6, 10 * this.trauma ** 2)
+    ctx.translate(Math.round((Math.random() * 2 - 1) * amplitude), Math.round((Math.random() * 2 - 1) * amplitude))
   }
 
   draw(ctx: CanvasRenderingContext2D, now: number) {

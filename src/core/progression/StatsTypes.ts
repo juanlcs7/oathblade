@@ -5,6 +5,7 @@ export interface StatSourceBreakdown {
   trainingLevels: AttributeValues
   wandBonuses: AttributeValues
   questBonuses: AttributeValues
+  relicBonuses?: AttributeValues
 }
 
 export interface ComputedWizardStats {

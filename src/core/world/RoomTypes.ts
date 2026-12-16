@@ -27,6 +27,8 @@ export type RoomId =
   | 'dormitory_aethelgard'
   | 'dormitory_viperion'
   | 'dormitory_terravale'
+  | 'bruma_alta_valley'
+  | 'bruma_alta_tavern_2f'
 
 export interface RoomPortal {
   id: string
@@ -59,11 +61,16 @@ export interface InteractiveProp {
     | 'potions_cauldron'
     | 'house_personal_chest'
     | 'stair_control_pedestal'
+    | 'village_merchant'
+    | 'tavern_seat'
+    | 'quest_clue'
   label: string
   bounds: Rect
   interactRadius: number
   solid?: boolean
   houseId?: AcademyHouseId
+  shopId?: import('../economy/VillageShopsSystem').VillageShopId
+  seatFacingAngle?: number
   dialogueLines?: string[]
 }
 
@@ -71,6 +78,7 @@ export type InteractionPayload =
   | { type: 'dialogue'; title: string; lines: string[] }
   | { type: 'panel'; panelKind: 'quest_board' | 'attribute_training'; title: string; description: string; stats: import('../progression/StatsTypes').ComputedWizardStats }
   | { type: 'panel'; panelKind: 'fast_travel_hearth' | 'secret_trial_altar' | 'duel_ladder' | 'wand_bench' | 'grimoire_lectern' | 'combo_trials'; title: string; description: string }
+  | { type: 'panel'; panelKind: 'village_shop'; shopId: import('../economy/VillageShopsSystem').VillageShopId; title: string; description: string }
   | { type: 'secret_unlocked'; title: string; message: string }
   | { type: 'chest_opened'; title: string; rewardText: string }
 
@@ -100,4 +108,5 @@ export interface RoomDefinition {
     | 'classroom'
     | 'dungeon'
     | 'dormitory'
+    | 'village'
 }

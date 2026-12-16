@@ -69,6 +69,11 @@ describe('MVP Release Candidate (v1.0.0-rc1) — Integração Ponta a Ponta', ()
     expect(pcAfterTrainingAndWand).toBeGreaterThan(pcBeforeQuest)
 
     // 4. Duelo Ranqueado (Lyra Flint - Rank #1)
+    const workshopHearth = world.currentRoom.props.find(p => p.kind === 'fast_travel_hearth')!
+    world.wizard.position = {
+      x: workshopHearth.bounds.x + workshopHearth.bounds.width / 2,
+      y: workshopHearth.bounds.y + workshopHearth.bounds.height + 16,
+    }
     expect(world.fastTravelToRoom('central_courtyard')).toBe(true)
     world.portalCooldown = 0
     const northPortal = CASTLE_ROOMS.central_courtyard.portals.find(p => p.id === 'north')!
@@ -139,6 +144,11 @@ describe('MVP Release Candidate (v1.0.0-rc1) — Integração Ponta a Ponta', ()
     expect(world.currentRoomId).toBe('central_courtyard')
 
     // 6. Provação Secreta (Vesper com Parry + Reação Elemental)
+    const courtyardHearth = world.currentRoom.props.find(p => p.kind === 'fast_travel_hearth')!
+    world.wizard.position = {
+      x: courtyardHearth.bounds.x + courtyardHearth.bounds.width / 2,
+      y: courtyardHearth.bounds.y + courtyardHearth.bounds.height + 16,
+    }
     expect(world.fastTravelToRoom('secret_chamber')).toBe(true)
     expect(world.startSecretTrial()).toBe(true)
     const vesper = world.rival!

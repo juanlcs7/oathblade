@@ -137,7 +137,12 @@ describe('Lareiras do Castelo e Viagem Rápida', () => {
     expect(world.currentRoomId).toBe('secret_chamber')
     expect(world.discoveredRooms).toContain('secret_chamber')
 
-    // Viaja para o pátio e depois retorna à Câmara Oculta usando fastTravelToRoom.
+    // Viaja para o pátio e depois retorna à Câmara Oculta usando a Lareira Arcana.
+    const secretHearth = CASTLE_ROOMS.secret_chamber.props.find(p => p.kind === 'fast_travel_hearth')!
+    world.wizard.position = {
+      x: secretHearth.bounds.x + secretHearth.bounds.width / 2,
+      y: secretHearth.bounds.y + secretHearth.bounds.height + 16,
+    }
     expect(world.fastTravelToRoom('central_courtyard')).toBe(true)
     expect(world.currentRoomId).toBe('central_courtyard')
     expect(world.fastTravelToRoom('secret_chamber')).toBe(true)

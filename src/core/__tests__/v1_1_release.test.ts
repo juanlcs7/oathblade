@@ -36,7 +36,7 @@ function walkThroughPortal(world: WorldManager, portalId: string) {
 describe('Release v1.1.0 — Teste End-to-End Completo (Dia 42)', () => {
   it('valida migração v1 -> v2, Chapéu Seletor, Dormitório, Multi-Andar, Grimório/Maestria/Desafios e Round-Trip v2', () => {
     expect(ENGINE_VERSION).toBe('1.1.0')
-    expect(CURRENT_SAVE_SCHEMA_VERSION).toBe(2)
+    expect(CURRENT_SAVE_SCHEMA_VERSION).toBe(3)
 
     // 1. Migração segura de um payload legado schemaVersion: 1 -> schemaVersion: 2
     const legacySource = new WorldManager('central_courtyard')
@@ -68,7 +68,7 @@ describe('Release v1.1.0 — Teste End-to-End Completo (Dia 42)', () => {
     const migrated = parseAndMigrateSaveData(JSON.stringify(v1Payload))
     expect(migrated.ok).toBe(true)
     if (!migrated.ok) return
-    expect(migrated.data.schemaVersion).toBe(2)
+    expect(migrated.data.schemaVersion).toBe(CURRENT_SAVE_SCHEMA_VERSION)
     expect(migrated.data.equippedUltimate).toBe('astral_beam')
     expect(migrated.data.appearance).toEqual(createDefaultWizardAppearance())
     expect(migrated.data.grimoire.activeDeckId).toBe('deck_1')
@@ -95,6 +95,11 @@ describe('Release v1.1.0 — Teste End-to-End Completo (Dia 42)', () => {
     })
 
     const dormRoomId = ACADEMY_HOUSES[verdict.houseId].dormitoryRoomId as RoomId
+    const startHearth = world.currentRoom.props.find(p => p.kind === 'fast_travel_hearth')!
+    world.wizard.position = {
+      x: startHearth.bounds.x + startHearth.bounds.width / 2,
+      y: startHearth.bounds.y + startHearth.bounds.height + 16,
+    }
     expect(world.fastTravelToRoom(dormRoomId)).toBe(true)
     expect(world.currentRoomId).toBe('dormitory_aethelgard')
 
@@ -112,6 +117,11 @@ describe('Release v1.1.0 — Teste End-to-End Completo (Dia 42)', () => {
     world.closeInteraction()
 
     // 3. Exploração Multi-Andar & Área Externa
+    const dormHearth = world.currentRoom.props.find(p => p.kind === 'fast_travel_hearth')!
+    world.wizard.position = {
+      x: dormHearth.bounds.x + dormHearth.bounds.width / 2,
+      y: dormHearth.bounds.y + dormHearth.bounds.height + 16,
+    }
     expect(world.fastTravelToRoom('central_courtyard')).toBe(true)
     walkThroughPortal(world, 'south')
     expect(world.currentRoomId).toBe('castle_grounds')
@@ -133,6 +143,11 @@ describe('Release v1.1.0 — Teste End-to-End Completo (Dia 42)', () => {
     world.closeInteraction()
 
     // Navegação pelos andares internos do Castelo
+    const greenhouseHearth = world.currentRoom.props.find(p => p.kind === 'fast_travel_hearth')!
+    world.wizard.position = {
+      x: greenhouseHearth.bounds.x + greenhouseHearth.bounds.width / 2,
+      y: greenhouseHearth.bounds.y + greenhouseHearth.bounds.height + 16,
+    }
     expect(world.fastTravelToRoom('central_courtyard')).toBe(true)
     walkThroughPortal(world, 'northeast')
     expect(world.currentRoomId).toBe('great_hall')
@@ -187,7 +202,7 @@ describe('Release v1.1.0 — Teste End-to-End Completo (Dia 42)', () => {
 
     // 5. Round-Trip Save/Load v2 completo
     const savedV2 = serializeWorldToSaveData(world, '2026-12-10T15:00:00.000Z')
-    expect(savedV2.schemaVersion).toBe(2)
+    expect(savedV2.schemaVersion).toBe(CURRENT_SAVE_SCHEMA_VERSION)
 
     const reparsed = parseAndMigrateSaveData(JSON.stringify(savedV2))
     expect(reparsed.ok).toBe(true)

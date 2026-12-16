@@ -59,7 +59,7 @@ describe('Treinamento com moedas', () => {
     expect(world.wizard.position).toEqual(position)
     expect(world.getAttributeUpgradePreviews()).toHaveLength(6)
     expect(world.upgradeWizardAttribute('attack')).toBe(true)
-    expect(world.wallet).toEqual({ runes: 0, coins: 50, mysteriousShards: 1, refineMaterials: 45, bossFragments: 4, rarePieceShards: 0, epicPieceShards: 0 })
+    expect(world.wallet).toEqual({ runes: 0, coins: 50, mysteriousShards: 1, refineMaterials: 45, bossFragments: 4, rarePieceShards: 0, epicPieceShards: 0, patronos: 120 })
     expect(world.getAttributeUpgradePreviews().every(p => !p.canAfford)).toBe(true)
   })
 

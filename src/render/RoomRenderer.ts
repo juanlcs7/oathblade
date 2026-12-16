@@ -11,6 +11,22 @@ import { getAnimatedWaterTile, getRoomFloorTile, getRoomWallTile, pickFloorTileV
 import { renderMovingStaircaseRoom } from './castle/StaircaseRenderer'
 import { renderRoomInteriorDetails } from './castle/RoomDetailsRenderer'
 import { drawArcaneFountain } from './castle/CourtyardFurnitureAtlas'
+import { renderCharmsDesk } from './castle/CharmsFurnitureAtlas'
+import { renderDormitoryCollider } from './castle/DormitoriesFurnitureAtlas'
+import { renderDuelingClubPillar } from './castle/DuelingClubFurnitureAtlas'
+import { renderPotionsAlchemyBench } from './castle/PotionsDungeonFurnitureAtlas'
+import { renderGreatHallTable } from './castle/GreatHallFurnitureAtlas'
+import { renderCastleGroundsCollider } from './castle/GroundsFurnitureAtlas'
+import { drawVisibleTerrainChunks } from './optimization/ChunkedTerrainCache'
+import { computeViewportBounds, type ViewportBounds } from './optimization/ViewportCuller'
+import { renderBrumaAltaCollider, renderBrumaAltaInteriorsBase } from './village/BrumaAltaAtlas'
+import { drawVillageMerchantSprite } from './characters/NpcSpriteRenderer'
+import {
+  renderTavernBarAndMerchant,
+  renderTavernChair25D,
+  renderTavernHearthAndThreeCauldrons,
+  renderTavernTable25D,
+} from './village/TavernFurnitureAtlas'
 import {
   drawAlchemyBench,
   drawCanopyBed,
@@ -95,6 +111,11 @@ function drawProp(
     ctx.ellipse(cx, cy + height * 0.25, width * 0.72, height * 0.52, 0, 0, Math.PI * 2)
     ctx.fill()
   }
+  if (prop.kind === 'fast_travel_hearth' && (prop.id === 'bruma_tavern_hearth' || prop.id === 'tavern2f_hearth')) {
+    renderTavernHearthAndThreeCauldrons(ctx, prop.bounds, timeSec)
+    ctx.restore()
+    return
+  }
   if (drawPixelProp(ctx, prop, state, timeSec)) {
     ctx.restore()
     return
@@ -162,6 +183,37 @@ function drawProp(
         ctx.stroke()
       }
     }
+  } else if (prop.kind === 'fast_travel_hearth' && (prop.id === 'bruma_tavern_hearth' || prop.id === 'tavern2f_hearth')) {
+    renderTavernHearthAndThreeCauldrons(ctx, prop.bounds, timeSec)
+  } else if (prop.kind === 'village_merchant' && prop.shopId === 'tres_caldeiroes') {
+    renderTavernBarAndMerchant(ctx, prop.bounds, timeSec)
+  } else if (prop.kind === 'village_merchant' && prop.shopId) {
+    // Balcão da loja + Mercador exclusivo em pixel-art
+    ctx.fillStyle = '#3b2416'
+    ctx.fillRect(x, y, width, height)
+    ctx.fillStyle = '#6b4223'
+    ctx.fillRect(x + 2, y + 2, width - 4, Math.max(4, height - 8))
+    drawVillageMerchantSprite(ctx, prop.shopId, cx, cy - 6, timeSec)
+  } else if (prop.kind === 'tavern_seat') {
+    renderTavernChair25D(ctx, prop.bounds, prop.id.endsWith('b') || prop.id.endsWith('ne'))
+  } else if (prop.kind === 'quest_clue') {
+    // Pista de missão interativa: selo rúnico flutuante dourado/ciano em pixel-art
+    const bob = Math.round(Math.sin(timeSec * 3.4 + cx * 0.05) * 3)
+    const glow = 0.25 + 0.15 * Math.sin(timeSec * 4.2)
+    ctx.fillStyle = `rgba(251, 191, 36, ${glow.toFixed(3)})`
+    ctx.beginPath()
+    ctx.ellipse(cx, cy + 6, 16, 8, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#1c110a'
+    ctx.fillRect(Math.round(cx - 8), Math.round(cy - 10 + bob), 16, 16)
+    ctx.fillStyle = '#fef3c7'
+    ctx.fillRect(Math.round(cx - 6), Math.round(cy - 8 + bob), 12, 12)
+    ctx.fillStyle = '#d97706'
+    ctx.fillRect(Math.round(cx - 4), Math.round(cy - 5 + bob), 8, 2)
+    ctx.fillRect(Math.round(cx - 4), Math.round(cy - 1 + bob), 6, 2)
+    ctx.fillStyle = '#38bdf8'
+    ctx.fillRect(Math.round(cx - 1), Math.round(cy - 15 + bob), 2, 4)
+    ctx.fillRect(Math.round(cx - 1), Math.round(cy - 10 + bob), 2, 1)
   } else if (prop.kind === 'npc') {
     ctx.translate(cx, cy)
     drawMonitor(ctx)
@@ -326,35 +378,83 @@ function drawPerimeterArchitecture(
     winGrad.addColorStop(1, skyHorizon)
 
     // Janelões góticos espaçados na parede norte com feixes diagonais de luz natural no piso
-    const spacing = 180
-    for (let wx = left + 120; wx <= right - 120; wx += spacing) {
-      const overlapsPortal = room.portals.some(
-        p => p.bounds.y < top + 60 && Math.abs(p.bounds.x + p.bounds.width / 2 - wx) < 88,
-      )
-      if (overlapsPortal) continue
+    // (great_hall usa seus 5 vitrais monumentais; charms_classroom reserva o centro para a Lousa Rúnica)
+    if (room.id === 'charms_classroom') {
+      const charmsWindows = [-390, -235, 235, 390]
+      for (const wx of charmsWindows) {
+        ctx.fillStyle = winGrad
+        ctx.fillRect(wx - 28, top + 4, 56, 16)
+        ctx.fillStyle = '#d97706'
+        ctx.fillRect(wx - 2, top + 4, 4, 16)
+        ctx.fillRect(wx - 28, top + 4, 56, 2)
 
-      ctx.fillStyle = winGrad
-      ctx.fillRect(wx - 28, top + 4, 56, 16)
-      ctx.fillStyle = '#d4a756'
-      ctx.fillRect(wx - 2, top + 4, 4, 16)
-      ctx.fillRect(wx - 28, top + 4, 56, 2)
+        if (winAlpha > 0.01) {
+          ctx.save()
+          ctx.globalCompositeOperation = 'lighter'
+          const beamGrad = ctx.createLinearGradient(wx, top + 22, wx + 44, top + 190)
+          beamGrad.addColorStop(0, winColor)
+          beamGrad.addColorStop(1, 'rgba(0, 0, 0, 0)')
+          ctx.globalAlpha = winAlpha
+          ctx.fillStyle = beamGrad
+          ctx.beginPath()
+          ctx.moveTo(wx - 24, top + 22)
+          ctx.lineTo(wx + 24, top + 22)
+          ctx.lineTo(wx + 70, top + 190)
+          ctx.lineTo(wx + 12, top + 190)
+          ctx.closePath()
+          ctx.fill()
+          ctx.restore()
+        }
+      }
+      // Lambris de carvalho esculpido na base das paredes laterais
+      ctx.fillStyle = '#3b2416'
+      ctx.fillRect(left + 16, top + 24, 6, height - 48)
+      ctx.fillRect(right - 22, top + 24, 6, height - 48)
+    } else if (room.id !== 'great_hall') {
+      const spacing = 180
+      for (let wx = left + 120; wx <= right - 120; wx += spacing) {
+        const overlapsPortal = room.portals.some(
+          p => p.bounds.y < top + 60 && Math.abs(p.bounds.x + p.bounds.width / 2 - wx) < 88,
+        )
+        if (overlapsPortal) continue
 
-      if (winAlpha > 0.01) {
-        ctx.save()
-        ctx.globalCompositeOperation = 'lighter'
-        const beamGrad = ctx.createLinearGradient(wx, top + 22, wx + 54, top + 210)
-        beamGrad.addColorStop(0, winColor)
-        beamGrad.addColorStop(1, 'rgba(0, 0, 0, 0)')
-        ctx.globalAlpha = winAlpha
-        ctx.fillStyle = beamGrad
-        ctx.beginPath()
-        ctx.moveTo(wx - 26, top + 22)
-        ctx.lineTo(wx + 26, top + 22)
-        ctx.lineTo(wx + 82, top + 210)
-        ctx.lineTo(wx + 14, top + 210)
-        ctx.closePath()
-        ctx.fill()
-        ctx.restore()
+        ctx.fillStyle = winGrad
+        ctx.fillRect(wx - 28, top + 4, 56, 16)
+        ctx.fillStyle = '#d4a756'
+        ctx.fillRect(wx - 2, top + 4, 4, 16)
+        ctx.fillRect(wx - 28, top + 4, 56, 2)
+
+        if (winAlpha > 0.01) {
+          ctx.save()
+          ctx.globalCompositeOperation = 'lighter'
+          const beamGrad = ctx.createLinearGradient(wx, top + 22, wx + 54, top + 210)
+          beamGrad.addColorStop(0, winColor)
+          beamGrad.addColorStop(1, 'rgba(0, 0, 0, 0)')
+          ctx.globalAlpha = winAlpha
+          ctx.fillStyle = beamGrad
+          ctx.beginPath()
+          ctx.moveTo(wx - 26, top + 22)
+          ctx.lineTo(wx + 26, top + 22)
+          ctx.lineTo(wx + 82, top + 210)
+          ctx.lineTo(wx + 14, top + 210)
+          ctx.closePath()
+          ctx.fill()
+          ctx.restore()
+        }
+      }
+    } else {
+      // Contrafortes góticos de pedra e lambris de carvalho nas paredes leste/oeste do Salão Principal
+      for (let py = top + 90; py <= bottom - 90; py += 160) {
+        for (const px of [left, right - 22]) {
+          ctx.fillStyle = '#292524'
+          ctx.fillRect(px, py - 12, 22, 24)
+          ctx.fillStyle = '#57534e'
+          ctx.fillRect(px + 2, py - 10, 18, 20)
+          ctx.fillStyle = '#78716c'
+          ctx.fillRect(px + 3, py - 9, 16, 4)
+          ctx.fillStyle = '#d97706'
+          ctx.fillRect(px + 7, py - 2, 8, 4)
+        }
       }
     }
   } else {
@@ -392,14 +492,39 @@ function drawTiledWalls(
   theme: RoomVisualTheme,
   timeSec: number,
   dayNight?: DayNightSnapshot,
+  viewportBounds?: ViewportBounds,
 ) {
   drawPerimeterArchitecture(ctx, room, theme, dayNight)
   const pillarTile = getRoomWallTile(room.id, 'pillar')
 
   for (const wall of walls) {
     if (PERIMETER_IDS.has(wall.id) || wall.id.startsWith('water-')) continue
+    if (
+      room.id === 'bruma_alta_valley' &&
+      viewportBounds &&
+      renderBrumaAltaCollider(ctx, wall, viewportBounds)
+    ) {
+      continue
+    }
     if (room.id === 'central_courtyard' && wall.id === 'fountain') continue
+    if (room.id === 'dueling_club' && wall.id.startsWith('pillar-')) {
+      renderDuelingClubPillar(ctx, wall.bounds, timeSec)
+      continue
+    }
     const { x, y, width, height } = wall.bounds
+    if (
+      room.id === 'castle_grounds' &&
+      renderCastleGroundsCollider(ctx, wall.id, wall.tag, wall.bounds, timeSec, dayNight)
+    ) {
+      continue
+    }
+    if (room.id.startsWith('dormitory_') && renderDormitoryCollider(ctx, wall.bounds, wall.tag, timeSec)) {
+      continue
+    }
+    if (wall.tag === 'tavern_table') {
+      renderTavernTable25D(ctx, x, y, width, height, Math.abs(Math.round(x)) % 3, timeSec)
+      continue
+    }
     if (wall.id.startsWith('tree-')) {
       drawPixelTree(ctx, wall.bounds)
       continue
@@ -409,27 +534,29 @@ function drawTiledWalls(
       continue
     }
     if (wall.tag === 'head_table' || wall.tag?.startsWith('house_table_')) {
-      drawHouseBanquetTable(ctx, wall.bounds, wall.tag)
+      if (!renderGreatHallTable(ctx, wall.bounds, wall.tag, timeSec)) {
+        drawHouseBanquetTable(ctx, wall.bounds, wall.tag)
+      }
       continue
     }
     if (wall.tag === 'classroom_desk') {
-      drawClassroomDesk(ctx, wall.bounds)
+      if (room.id !== 'charms_classroom' || !renderCharmsDesk(ctx, wall.id, wall.bounds, timeSec)) {
+        drawClassroomDesk(ctx, wall.bounds)
+      }
       continue
     }
     if (wall.tag === 'alchemy_bench') {
-      drawAlchemyBench(ctx, wall.bounds, timeSec)
+      if (room.id === 'potions_dungeon') {
+        const variant = wall.id.endsWith('ne') ? 1 : wall.id.endsWith('sw') ? 2 : wall.id.endsWith('se') ? 3 : 0
+        renderPotionsAlchemyBench(ctx, wall.bounds, timeSec, variant)
+      } else {
+        drawAlchemyBench(ctx, wall.bounds, timeSec)
+      }
       continue
     }
     if (wall.tag === 'stair_balustrade') {
+      if (room.id === 'grand_staircase') continue
       drawStairBalustrade(ctx, wall.bounds)
-      continue
-    }
-    if (wall.tag?.startsWith('canopy_bed_')) {
-      drawCanopyBed(ctx, wall.bounds, wall.tag.replace('canopy_bed_', '') as AcademyHouseId)
-      continue
-    }
-    if (wall.tag?.startsWith('house_armchair_')) {
-      drawHouseArmchair(ctx, wall.bounds, wall.tag.replace('house_armchair_', '') as AcademyHouseId)
       continue
     }
     const tile = pillarTile
@@ -477,12 +604,7 @@ function drawRoomArchitecturalMarkings(
   if (room.id === 'central_courtyard') {
     // Calçamento, praça, canteiros e vegetação são desenhados em CourtyardFurnitureAtlas
   } else if (room.id === 'dueling_club') {
-    ctx.strokeRect(-320, -210, 640, 420)
-    ctx.beginPath()
-    ctx.arc(0, 0, 128, 0, Math.PI * 2)
-    ctx.stroke()
-    ctx.globalAlpha = 0.85
-    drawOriginRune(ctx)
+    // Tablado Cerimonial 2.5D, arquibancadas, estandartes e pilares renderizados por DuelingClubFurnitureAtlas
   } else if (room.id === 'boss_sanctum') {
     ctx.globalAlpha = 0.45
     ctx.beginPath()
@@ -505,40 +627,7 @@ function drawRoomArchitecturalMarkings(
     ctx.fillRect(-52, bounds.y + 24, 104, height - 48)
     ctx.fillRect(bounds.x + 24, -52, width - 48, 104)
   } else if (room.id === 'black_lake_bridge') {
-    // Pier de madeira 2.5D ao sul da ponte com sombra na água
-    ctx.globalAlpha = 1
-    ctx.fillStyle = 'rgba(4, 10, 20, 0.45)'
-    ctx.fillRect(246, 122, 122, 162)
-    ctx.fillStyle = '#5c3f2b'
-    ctx.fillRect(240, 116, 120, 160)
-    ctx.fillStyle = '#7c553b'
-    ctx.fillRect(242, 118, 116, 6)
-    ctx.fillStyle = '#2e1e14'
-    for (let py = 132; py < 276; py += 16) {
-      ctx.fillRect(240, py, 120, 2)
-    }
-    // Muretas 2.5D de pedra esculpida da ponte + pilares + sombra projetada na água
-    const drawParapet = (px: number, py: number, pw: number, shadowBelow: boolean) => {
-      // Sombra projetada na água
-      ctx.fillStyle = 'rgba(4, 10, 20, 0.48)'
-      ctx.fillRect(px, shadowBelow ? py + 12 : py - 8, pw, 10)
-      // Face frontal 2.5D
-      ctx.fillStyle = '#3b4252'
-      ctx.fillRect(px, py, pw, 14)
-      // Topo iluminado de calcário
-      ctx.fillStyle = '#7b88a1'
-      ctx.fillRect(px, py, pw, 6)
-      // Pilares espaçados
-      for (let x = px + 8; x < px + pw - 16; x += 110) {
-        ctx.fillStyle = '#4c566a'
-        ctx.fillRect(x, py - 3, 18, 20)
-        ctx.fillStyle = '#9aa5ba'
-        ctx.fillRect(x + 2, py - 2, 14, 7)
-      }
-    }
-    drawParapet(-420, -126, 1036, false)
-    drawParapet(-420, 114, 660, true)
-    drawParapet(360, 114, 256, true)
+    // Ponte 2.5D, balaustradas, píer, barcos e flora renderizados por BlackLakeFurnitureAtlas
   } else if (room.id === 'great_hall') {
     // Passadeira cerimonial dourada no corredor central
     ctx.globalAlpha = 0.35
@@ -548,63 +637,11 @@ function drawRoomArchitecturalMarkings(
     ctx.lineWidth = 2
     ctx.strokeRect(-44, -326, 88, 772)
   } else if (room.id === 'grand_staircase') {
-    // Degraus centrais de pedra + Retratos Mágicos nas paredes
-    ctx.globalAlpha = 0.65
-    ctx.strokeStyle = '#94a3b8'
-    ctx.lineWidth = 1.5
-    for (let s = -420; s <= -300; s += 16) {
-      ctx.strokeRect(-56, s, 112, 12)
-      ctx.strokeRect(-56, -s - 12, 112, 12)
-    }
-    const portraits = [-360, -180, 180, 360]
-    for (const px of portraits) {
-      ctx.fillStyle = '#92400e'
-      ctx.fillRect(px - 22, bounds.y + 6, 44, 16)
-      ctx.fillStyle = '#334155'
-      ctx.fillRect(px - 18, bounds.y + 9, 36, 10)
-      ctx.fillStyle = '#fbbf24'
-      ctx.fillRect(px - 4, bounds.y + 11, 8, 6)
-    }
+    // Abismo 2.5D, patamares, tapetes, balaustradas dinâmicas e retratos renderizados por StaircaseRenderer
   } else if (room.id === 'charms_classroom') {
-    // Lousa rúnica na parede norte
-    ctx.globalAlpha = 0.9
-    ctx.fillStyle = '#0f2922'
-    ctx.fillRect(-160, bounds.y + 6, 320, 18)
-    ctx.strokeStyle = '#92400e'
-    ctx.lineWidth = 2
-    ctx.strokeRect(-160, bounds.y + 6, 320, 18)
-    ctx.fillStyle = '#93c5fd'
-    ctx.fillRect(-120, bounds.y + 13, 60, 2)
-    ctx.fillRect(-30, bounds.y + 13, 70, 2)
-    ctx.fillRect(70, bounds.y + 13, 50, 2)
+    // Lousa rúnica monumental renderizada por CharmsFurnitureAtlas em RoomDetailsRenderer
   } else if (room.id.startsWith('dormitory_')) {
-    const houseId = room.id.replace('dormitory_', '') as AcademyHouseId
-    const house = ACADEMY_HOUSES[houseId]
-    // Tapete central da sala comunal na cor da Casa
-    ctx.globalAlpha = 0.52
-    ctx.fillStyle = house.primaryColor
-    ctx.fillRect(-190, 60, 380, 190)
-    ctx.strokeStyle = house.secondaryColor
-    ctx.lineWidth = 3
-    ctx.strokeRect(-184, 66, 368, 178)
-    // Estandarte / Brasão da Casa na parede norte
-    ctx.globalAlpha = 0.92
-    ctx.fillStyle = house.primaryColor
-    ctx.fillRect(-44, bounds.y + 6, 88, 22)
-    ctx.strokeStyle = house.secondaryColor
-    ctx.lineWidth = 2
-    ctx.strokeRect(-44, bounds.y + 6, 88, 22)
-    ctx.fillStyle = house.secondaryColor
-    ctx.fillRect(-10, bounds.y + 12, 20, 10)
-    // Janelas submersas esmeralda em Viperion
-    if (room.id === 'dormitory_viperion') {
-      for (const wx of [-260, 200]) {
-        ctx.fillStyle = '#064e3b'
-        ctx.fillRect(wx, bounds.y + 6, 60, 16)
-        ctx.fillStyle = '#10b981'
-        ctx.fillRect(wx + 6, bounds.y + 9, 48, 10)
-      }
-    }
+    // Tapete circular monumental, mesinha de centro e janelas temáticas renderizados por DormitoriesFurnitureAtlas
   }
   ctx.restore()
 }
@@ -646,6 +683,7 @@ export interface RoomRenderOptions {
   timeSec?: number
   dayNight?: DayNightSnapshot
   wizardPosition?: Vector2D
+  trackedNextPortalId?: string | null
 }
 
 export function renderRoom(
@@ -661,10 +699,22 @@ export function renderRoom(
   const bounds = { x: -width / 2, y: -height / 2, width, height }
   const timeSec = options.timeSec ?? 0
 
-  // 1. Piso pixel-art 32x32 (ou Escadaria Monumental 2.5D com abismo e lances móveis)
+  const cam = options.cameraPosition ?? { x: 0, y: 0 }
+  const vp = options.viewport ?? { width, height }
+  const viewportBounds = computeViewportBounds(cam, vp, zoom, 64)
+
+  // 1. Piso pixel-art 32x32 (ou Chunks 512x512 para mapas contínuos grandes / Escadaria Monumental 2.5D)
   if (room.id === 'grand_staircase') {
-    renderMovingStaircaseRoom(ctx, room, state.movingStaircase, timeSec)
-  } else {
+    renderMovingStaircaseRoom(
+      ctx,
+      room,
+      state.movingStaircase,
+      timeSec,
+      options.cameraPosition,
+      options.dayNight,
+      options.wizardPosition,
+    )
+  } else if (!drawVisibleTerrainChunks(ctx, room, cam, vp, zoom)) {
     const tile0 = getRoomFloorTile(room.id, 0)
     const tile1 = getRoomFloorTile(room.id, 1)
 
@@ -677,8 +727,6 @@ export function renderRoom(
     ctx.fillRect(bounds.x, bounds.y, width, height)
 
     if (tile0 && tile1) {
-      const cam = options.cameraPosition ?? { x: 0, y: 0 }
-      const vp = options.viewport ?? { width, height }
       const safeZoom = Math.max(0.25, zoom)
       const halfW = vp.width / (2 * safeZoom) + ROOM_TILE_SIZE
       const halfH = vp.height / (2 * safeZoom) + ROOM_TILE_SIZE
@@ -703,20 +751,78 @@ export function renderRoom(
     ctx.restore()
   }
 
-  // 2. Regiões de água animada (Lago Negro), marcações arquitetônicas e detalhamento interno das 16+ salas
+  // 2. Regiões de água animada (Lago Negro), marcações arquitetônicas e detalhamento interno das salas
   drawAnimatedWaterZones(ctx, room, timeSec)
   drawRoomArchitecturalMarkings(ctx, room, theme)
-  renderRoomInteriorDetails(ctx, room, timeSec)
+  renderRoomInteriorDetails(ctx, room, timeSec, options.dayNight)
 
-  // 3. Bordas arquitetônicas abertas / janelões e obstáculos internos 2.5D
-  drawTiledWalls(ctx, room, room.walls, theme, timeSec, options.dayNight)
+  // 3. Bordas arquitetônicas abertas / janelões e obstáculos internos 2.5D (com frustum culling)
+  drawTiledWalls(ctx, room, room.walls, theme, timeSec, options.dayNight, viewportBounds)
   if (room.id === 'central_courtyard') drawArcaneFountain(ctx, timeSec)
+  // CAMADAS 1 & 2 da Vila de Bruma-Alta (piso, tapetes, parede interna norte e escada) ANTES de lareira, cadeiras e jogador
+  if (room.id === 'bruma_alta_valley') {
+    renderBrumaAltaInteriorsBase(ctx, viewportBounds, timeSec)
+  }
 
   // 4. Portais integrados ao cenário e props interativos pixel-art
   for (const door of room.portals) {
     drawDirectionalPortal(ctx, door, theme.arenaBorderColor, zoom, timeSec, options.wizardPosition, room.id)
+    if (options.trackedNextPortalId && door.id === options.trackedNextPortalId) {
+      drawTrackedPortalGuide(ctx, door.bounds, timeSec)
+    }
   }
   for (const prop of room.props) {
+    // Na Vila de Bruma-Alta, Clara + balcão da Taverna participam do Y-Sorting dinâmico (Camada 4) em EngineRunner
+    if (room.id === 'bruma_alta_valley' && prop.id === 'bruma_shop_cauldrons') continue
     drawProp(ctx, prop, prop === nearby, state, theme, timeSec)
   }
+}
+
+function drawTrackedPortalGuide(
+  ctx: CanvasRenderingContext2D,
+  portalBounds: { x: number; y: number; width: number; height: number },
+  timeSec: number,
+) {
+  const cx = portalBounds.x + portalBounds.width / 2
+  const cy = portalBounds.y + portalBounds.height / 2
+  // Direção do centro da sala até o portal para apontar a seta arcana e pegadas
+  const angle = Math.atan2(cy, cx)
+  const dirX = Math.cos(angle)
+  const dirY = Math.sin(angle)
+  const pulse = 0.55 + 0.4 * Math.sin(timeSec * 4.2)
+
+  ctx.save()
+  ctx.imageSmoothingEnabled = false
+  // 3 pares de pegadas arcanas douradas levando ao portal
+  for (let i = 3; i >= 1; i--) {
+    const dist = 34 + i * 20
+    const fx = Math.round(cx - dirX * dist)
+    const fy = Math.round(cy - dirY * dist)
+    const sideOffset = (i % 2 === 0 ? 1 : -1) * 5
+    const px = fx - dirY * sideOffset
+    const py = fy + dirX * sideOffset
+    const stepAlpha = Math.max(0.18, pulse * (1 - (i - 1) * 0.22))
+    ctx.fillStyle = `rgba(251, 191, 36, ${stepAlpha.toFixed(3)})`
+    ctx.fillRect(Math.round(px - 3), Math.round(py - 3), 6, 6)
+    ctx.fillStyle = `rgba(254, 240, 138, ${(stepAlpha * 0.9).toFixed(3)})`
+    ctx.fillRect(Math.round(px - 1), Math.round(py - 1), 2, 2)
+  }
+  // Seta arcana pulsante junto à soleira da porta
+  const tipDist = 28 + Math.sin(timeSec * 5) * 4
+  const ax = cx - dirX * tipDist
+  const ay = cy - dirY * tipDist
+  ctx.translate(ax, ay)
+  ctx.rotate(angle)
+  ctx.fillStyle = `rgba(251, 191, 36, ${pulse.toFixed(3)})`
+  ctx.beginPath()
+  ctx.moveTo(10, 0)
+  ctx.lineTo(-6, -8)
+  ctx.lineTo(-2, 0)
+  ctx.lineTo(-6, 8)
+  ctx.closePath()
+  ctx.fill()
+  ctx.strokeStyle = '#fef08a'
+  ctx.lineWidth = 1.5
+  ctx.stroke()
+  ctx.restore()
 }

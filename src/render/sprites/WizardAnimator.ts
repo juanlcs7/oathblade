@@ -13,7 +13,7 @@ export const CAST_FLASH_DURATION_SEC = 0.22
 
 export const WIZARD_ANIM_CONFIG: Record<WizardAnimState, { frameCount: number; fps: number }> = {
   idle: { frameCount: 2, fps: 2.8 },
-  run: { frameCount: 4, fps: 10 },
+  run: { frameCount: 4, fps: 8 },
   cast: { frameCount: 2, fps: 10 },
   shield: { frameCount: 2, fps: 4 },
   dash: { frameCount: 1, fps: 1 },
@@ -54,7 +54,7 @@ export class WizardAnimatorController {
     }
 
     const nextState = resolveWizardAnimState(wizard, this.castFlashRemaining)
-    if (nextState !== this.state) {
+    if (nextState !== this.state || (justCastSpellOrSpark && nextState === 'cast')) {
       this.state = nextState
       this.elapsed = 0
     } else {
@@ -62,7 +62,13 @@ export class WizardAnimatorController {
     }
 
     const { frameCount, fps } = WIZARD_ANIM_CONFIG[this.state]
-    const frameIndex = frameCount <= 1 ? 0 : Math.floor(this.elapsed * fps) % frameCount
+    const rawFrame = Math.floor(this.elapsed * fps)
+    const frameIndex =
+      frameCount <= 1
+        ? 0
+        : this.state === 'cast'
+          ? Math.min(frameCount - 1, rawFrame)
+          : rawFrame % frameCount
     const flipX = Math.cos(wizard.facingAngle) < -0.15
 
     return {

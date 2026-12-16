@@ -1,5 +1,7 @@
 import { ACADEMY_HOUSES, type AcademyHouseId } from '../../core/character/HouseSystem'
 import type { InteractiveProp, RoomId, RoomPortal } from '../../core/world/RoomTypes'
+import { renderHouseDormitoryHearth } from '../castle/DormitoriesFurnitureAtlas'
+import { renderMasterPotionsCauldron } from '../castle/PotionsDungeonFurnitureAtlas'
 
 const propSpriteCache = new Map<string, HTMLCanvasElement>()
 
@@ -375,49 +377,84 @@ export function drawPixelGardenBed(
 }
 
 function getHouseHourglassesSprite(frame: 0 | 1): HTMLCanvasElement | null {
-  return buildCachedPropCanvas(`prop_house_hourglasses_${frame}`, 36, 18, ctx => {
-    // Base dourada das 4 ampulhetas
-    ctx.fillStyle = '#141016'
-    ctx.fillRect(0, 0, 36, 18)
-    ctx.fillStyle = '#92400e'
-    ctx.fillRect(1, 1, 34, 16)
-    ctx.fillStyle = '#f59e0b'
-    ctx.fillRect(2, 1, 32, 2)
-    ctx.fillRect(2, 15, 32, 2)
-    const colors = ['#dc2626', '#2563eb', '#10b981', '#eab308']
+  return buildCachedPropCanvas(`prop_house_hourglasses_v2_${frame}`, 44, 22, ctx => {
+    // Base e moldura ornamentada em ouro velho
+    ctx.fillStyle = '#1c120a'
+    ctx.fillRect(0, 0, 44, 22)
+    ctx.fillStyle = '#78350f'
+    ctx.fillRect(1, 1, 42, 20)
+    // Cornija superior e pedestal em bronze/ouro
+    ctx.fillStyle = '#d97706'
+    ctx.fillRect(2, 1, 40, 3)
+    ctx.fillRect(2, 18, 40, 3)
+    ctx.fillStyle = '#fef08a'
+    ctx.fillRect(3, 1, 38, 1)
+    ctx.fillRect(3, 18, 38, 1)
+
+    // 4 Ampulhetas gigantes com gemas brilhantes (Rubi, Safira, Esmeralda, Âmbar)
+    const gems = [
+      { main: '#dc2626', light: '#fca5a5' },
+      { main: '#2563eb', light: '#93c5fd' },
+      { main: '#10b981', light: '#a7f3d0' },
+      { main: '#f59e0b', light: '#fef08a' },
+    ]
     for (let i = 0; i < 4; i++) {
-      const gx = 4 + i * 8
-      ctx.fillStyle = '#1e293b'
-      ctx.fillRect(gx, 3, 5, 12)
-      ctx.fillStyle = colors[i]
-      ctx.fillRect(gx + 1, 4, 3, 3)
-      ctx.fillRect(gx + 1, frame === 0 ? 10 : 9, 3, frame === 0 ? 4 : 5)
-      ctx.fillStyle = '#fef08a'
-      ctx.fillRect(gx + 2, 7, 1, 2)
+      const gx = 3 + i * 10
+      // Colunas laterais de ouro velho
+      ctx.fillStyle = '#b45309'
+      ctx.fillRect(gx - 1, 4, 1, 14)
+      ctx.fillRect(gx + 8, 4, 1, 14)
+      // Vidro da ampulheta
+      ctx.fillStyle = '#0f172a'
+      ctx.fillRect(gx, 4, 8, 14)
+      ctx.fillStyle = '#334155'
+      ctx.fillRect(gx + 1, 5, 6, 12)
+      // Pescoço da ampulheta
+      ctx.fillStyle = '#78350f'
+      ctx.fillRect(gx, 10, 2, 2)
+      ctx.fillRect(gx + 6, 10, 2, 2)
+      // Gemas no bulbo superior e inferior
+      ctx.fillStyle = gems[i].main
+      ctx.fillRect(gx + 2, 5, 4, 4)
+      ctx.fillRect(gx + 1, frame === 0 ? 13 : 12, 6, frame === 0 ? 4 : 5)
+      // Brilho cintilante e gema caindo pelo funil
+      ctx.fillStyle = gems[i].light
+      ctx.fillRect(gx + 3, 6, 2, 1)
+      ctx.fillRect(gx + 3, frame === 0 ? 10 : 11, 2, 1)
+      ctx.fillRect(gx + 2, 14, 2, 1)
     }
   })
 }
 
 function getCharmsPodiumSprite(frame: 0 | 1): HTMLCanvasElement | null {
-  return buildCachedPropCanvas(`prop_charms_podium_${frame}`, 28, 19, ctx => {
-    ctx.fillStyle = '#140f0c'
-    ctx.fillRect(0, 0, 28, 19)
-    ctx.fillStyle = '#5c3c29'
-    ctx.fillRect(2, 2, 24, 15)
-    ctx.fillStyle = '#8b5e3c'
-    ctx.fillRect(3, 3, 22, 4)
-    // Livro aberto com runas brilhantes
+  return buildCachedPropCanvas(`prop_charms_podium_v2_${frame}`, 32, 22, ctx => {
+    // Pedestal esculpido em carvalho e latão
+    ctx.fillStyle = '#140c08'
+    ctx.fillRect(1, 2, 30, 19)
+    ctx.fillStyle = '#4a2f1e'
+    ctx.fillRect(2, 3, 28, 17)
+    ctx.fillStyle = '#7c5335'
+    ctx.fillRect(3, 4, 26, 4)
+    // Frisos de latão/ouro
+    ctx.fillStyle = '#d97706'
+    ctx.fillRect(2, 3, 28, 2)
+    ctx.fillRect(2, 18, 28, 2)
+    ctx.fillStyle = '#fbbf24'
+    ctx.fillRect(2, 3, 3, 3)
+    ctx.fillRect(27, 3, 3, 3)
+    ctx.fillRect(2, 17, 3, 3)
+    ctx.fillRect(27, 17, 3, 3)
+    // Livro encantado aberto com páginas brilhantes
+    ctx.fillStyle = '#1e3a8a'
+    ctx.fillRect(6, 6, 20, 11)
     ctx.fillStyle = '#f8fafc'
-    ctx.fillRect(6, 6, 7, 9)
-    ctx.fillRect(15, 6, 7, 9)
-    ctx.fillStyle = frame === 0 ? '#38bdf8' : '#a855f7'
-    ctx.fillRect(8, 8, 3, 1)
-    ctx.fillRect(17, 8, 3, 1)
-    ctx.fillRect(8, 11, 4, 1)
-    ctx.fillRect(16, 11, 4, 1)
-    // Pena levitando sobre o púlpito
-    ctx.fillStyle = '#fef08a'
-    ctx.fillRect(12, frame === 0 ? 1 : 2, 4, 2)
+    ctx.fillRect(7, 7, 8, 9)
+    ctx.fillRect(17, 7, 8, 9)
+    ctx.fillStyle = frame === 0 ? '#38bdf8' : '#7dd3fc'
+    ctx.fillRect(9, 9, 4, 1)
+    ctx.fillRect(19, 9, 4, 1)
+    ctx.fillRect(9, 12, 5, 1)
+    ctx.fillRect(18, 12, 5, 1)
   })
 }
 
@@ -666,7 +703,7 @@ function getStairPedestalSprite(frame: 0 | 1): HTMLCanvasElement | null {
 export function drawPixelProp(
   ctx: CanvasRenderingContext2D,
   prop: InteractiveProp,
-  state: { secretWallUnlocked: boolean; secretChestOpened: boolean },
+  state: { secretWallUnlocked: boolean; secretChestOpened: boolean; currentRoomId?: RoomId },
   timeSec: number,
 ): boolean {
   const { x, y, width, height } = prop.bounds
@@ -675,6 +712,15 @@ export function drawPixelProp(
   let sprite: HTMLCanvasElement | null = null
   switch (prop.kind) {
     case 'fast_travel_hearth':
+      if (state.currentRoomId?.startsWith('dormitory_')) {
+        renderHouseDormitoryHearth(
+          ctx,
+          prop.bounds,
+          state.currentRoomId.replace('dormitory_', '') as AcademyHouseId,
+          timeSec,
+        )
+        return true
+      }
       sprite = getHearthSprite(animFrame)
       break
     case 'wand_bench':
@@ -714,8 +760,8 @@ export function drawPixelProp(
       sprite = getCharmsPodiumSprite(animFrame)
       break
     case 'potions_cauldron':
-      sprite = getPotionsCauldronSprite(animFrame)
-      break
+      renderMasterPotionsCauldron(ctx, prop.bounds, timeSec)
+      return true
     case 'house_personal_chest':
       sprite = getHousePersonalChestSprite(prop.houseId ?? 'ignisval')
       break
@@ -757,6 +803,29 @@ export function drawPixelProp(
     ctx.fillRect(Math.round(x + width * 0.48), Math.round(y - 6 + floatY), 4, 6)
     ctx.fillStyle = '#e0f2fe'
     ctx.fillRect(Math.round(x + width * 0.48 + 1), Math.round(y - 4 + floatY), 2, 2)
+  } else if (prop.kind === 'house_hourglasses') {
+    const cx = x + width / 2
+    const cy = y + height / 2
+    const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, 42)
+    glow.addColorStop(0, animFrame === 0 ? 'rgba(251, 191, 36, 0.32)' : 'rgba(253, 224, 71, 0.28)')
+    glow.addColorStop(1, 'rgba(251, 191, 36, 0)')
+    ctx.fillStyle = glow
+    ctx.fillRect(cx - 42, cy - 42, 84, 84)
+  } else if (prop.kind === 'charms_podium') {
+    // Cristal focal azul-celeste pairando acima das páginas do livro encantado
+    const cx = Math.round(x + width / 2)
+    const cy = Math.round(y + 4 + Math.sin(timeSec * 3.2) * 3)
+    const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, 24)
+    glow.addColorStop(0, 'rgba(56, 189, 248, 0.42)')
+    glow.addColorStop(1, 'rgba(56, 189, 248, 0)')
+    ctx.fillStyle = glow
+    ctx.fillRect(cx - 24, cy - 24, 48, 48)
+    ctx.fillStyle = '#0284c7'
+    ctx.fillRect(cx - 3, cy - 6, 6, 10)
+    ctx.fillStyle = '#38bdf8'
+    ctx.fillRect(cx - 2, cy - 8, 4, 12)
+    ctx.fillStyle = '#e0f2fe'
+    ctx.fillRect(cx - 1, cy - 5, 2, 5)
   } else if (prop.kind === 'secret_trial_altar') {
     const cx = x + width / 2
     const cy = y + height / 2
@@ -917,6 +986,581 @@ function drawLibraryGothicPortal(ctx: CanvasRenderingContext2D, pulse: number): 
   ctx.globalAlpha = 1
 }
 
+function drawGreatHallGothicPortal(ctx: CanvasRenderingContext2D, pulse: number): void {
+  ctx.imageSmoothingEnabled = false
+
+  // Sombra de projeção da arcada monumental
+  ctx.fillStyle = 'rgba(5, 4, 3, 0.48)'
+  ctx.fillRect(-66, -18, 132, 38)
+
+  // Soleira de pedra calcária esculpida
+  ctx.fillStyle = '#44403c'
+  ctx.fillRect(-58, -14, 116, 28)
+  ctx.fillStyle = '#78716c'
+  ctx.fillRect(-54, -12, 108, 6)
+
+  // Portas duplas de carvalho escuro com ferragens de bronze
+  ctx.fillStyle = '#2a180f'
+  ctx.fillRect(-46, -14, 92, 22)
+  ctx.fillStyle = '#5c3a23'
+  ctx.fillRect(-44, -12, 42, 18)
+  ctx.fillRect(2, -12, 42, 18)
+  // Frisos e tábuas de carvalho
+  ctx.fillStyle = '#3b2416'
+  for (const dx of [-34, -22, -10, 12, 24, 36]) {
+    ctx.fillRect(dx, -12, 2, 18)
+  }
+  // Ferragens de bronze (dobradiças horizontais + cravos)
+  ctx.fillStyle = '#b45309'
+  ctx.fillRect(-44, -9, 38, 3)
+  ctx.fillRect(6, -9, 38, 3)
+  ctx.fillRect(-44, 0, 38, 3)
+  ctx.fillRect(6, 0, 38, 3)
+  // Argolas de bronze centrais
+  ctx.fillStyle = '#fbbf24'
+  ctx.fillRect(-9, -6, 5, 5)
+  ctx.fillRect(4, -6, 5, 5)
+  ctx.fillStyle = '#fef08a'
+  ctx.fillRect(-8, -5, 2, 2)
+  ctx.fillRect(5, -5, 2, 2)
+
+  // Batentes monumentais de pedra talhada com capitéis dourados
+  for (const px of [-64, 48]) {
+    ctx.fillStyle = '#1c1917'
+    ctx.fillRect(px, -18, 16, 36)
+    ctx.fillStyle = '#57534e'
+    ctx.fillRect(px + 2, -16, 12, 32)
+    ctx.fillStyle = '#a8a29e'
+    ctx.fillRect(px + 3, -15, 10, 7)
+    ctx.fillStyle = '#d97706'
+    ctx.fillRect(px + 2, -7, 12, 3)
+    ctx.fillRect(px + 2, 10, 12, 2)
+  }
+
+  // Halo dourado suave na soleira
+  const glow = ctx.createRadialGradient(0, 6, 3, 0, 6, 44)
+  glow.addColorStop(0, `rgba(251, 191, 36, ${(0.28 * pulse).toFixed(3)})`)
+  glow.addColorStop(1, 'rgba(251, 191, 36, 0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(-46, -10, 92, 30)
+}
+
+function drawCharmsGothicPortal(ctx: CanvasRenderingContext2D, pulse: number): void {
+  ctx.imageSmoothingEnabled = false
+
+  // Sombra da arcada
+  ctx.fillStyle = 'rgba(5, 8, 16, 0.46)'
+  ctx.fillRect(-66, -18, 132, 38)
+
+  // Soleira de pedra esculpida
+  ctx.fillStyle = '#3b3742'
+  ctx.fillRect(-58, -14, 116, 28)
+  ctx.fillStyle = '#6b6475'
+  ctx.fillRect(-54, -12, 108, 6)
+
+  // Batente e portas de carvalho com ferragens de latão
+  ctx.fillStyle = '#2a180f'
+  ctx.fillRect(-46, -14, 92, 22)
+  ctx.fillStyle = '#5c3a23'
+  ctx.fillRect(-44, -12, 42, 18)
+  ctx.fillRect(2, -12, 42, 18)
+  ctx.fillStyle = '#d97706'
+  ctx.fillRect(-44, -8, 38, 2)
+  ctx.fillRect(6, -8, 38, 2)
+  ctx.fillRect(-44, 1, 38, 2)
+  ctx.fillRect(6, 1, 38, 2)
+  ctx.fillStyle = '#fbbf24'
+  ctx.fillRect(-8, -5, 4, 4)
+  ctx.fillRect(4, -5, 4, 4)
+
+  // Pilares de pedra esculpida nas extremidades
+  for (const px of [-64, 48]) {
+    ctx.fillStyle = '#1e1b24'
+    ctx.fillRect(px, -18, 16, 36)
+    ctx.fillStyle = '#524b5c'
+    ctx.fillRect(px + 2, -16, 12, 32)
+    ctx.fillStyle = '#8b8299'
+    ctx.fillRect(px + 3, -15, 10, 7)
+    ctx.fillStyle = '#d97706'
+    ctx.fillRect(px + 2, -6, 12, 2)
+    ctx.fillRect(px + 2, 10, 12, 2)
+  }
+
+  // Runa azul suave no limiar
+  const glow = ctx.createRadialGradient(0, 6, 3, 0, 6, 44)
+  glow.addColorStop(0, `rgba(56, 189, 248, ${(0.34 * pulse).toFixed(3)})`)
+  glow.addColorStop(1, 'rgba(56, 189, 248, 0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(-46, -10, 92, 30)
+
+  ctx.fillStyle = '#38bdf8'
+  ctx.globalAlpha = 0.55 + 0.35 * pulse
+  ctx.fillRect(-16, 6, 32, 3)
+  ctx.fillRect(-4, 4, 8, 7)
+  ctx.fillStyle = '#e0f2fe'
+  ctx.fillRect(-2, 6, 4, 3)
+  ctx.globalAlpha = 1
+}
+
+function drawGroundsThemedPortal(
+  ctx: CanvasRenderingContext2D,
+  portalId: string,
+  pulse: number,
+): void {
+  ctx.imageSmoothingEnabled = false
+
+  if (portalId === 'north') {
+    // Portão Principal do Castelo: duas torres baixas de pedra, grade de ferro forjado aberta e braseiros acesos
+    ctx.fillStyle = 'rgba(5, 8, 12, 0.48)'
+    ctx.fillRect(-74, -20, 148, 42)
+
+    // Soleira de pedra do portão
+    ctx.fillStyle = '#47423c'
+    ctx.fillRect(-56, -12, 112, 26)
+    ctx.fillStyle = '#78716c'
+    ctx.fillRect(-52, -10, 104, 8)
+
+    // Folhas abertas da grade de ferro forjado nas laterais
+    ctx.fillStyle = '#1e293b'
+    ctx.fillRect(-50, -14, 14, 24)
+    ctx.fillRect(36, -14, 14, 24)
+    ctx.fillStyle = '#475569'
+    for (const gx of [-48, -42, 38, 44]) {
+      ctx.fillRect(gx, -14, 2, 24)
+    }
+
+    // Duas torres baixas de pedra com ameias e braseiros acesos
+    for (const tx of [-72, 48]) {
+      ctx.fillStyle = '#292524'
+      ctx.fillRect(tx, -22, 24, 40)
+      ctx.fillStyle = '#57534e'
+      ctx.fillRect(tx + 2, -20, 20, 36)
+      ctx.fillStyle = '#8b8377'
+      ctx.fillRect(tx + 2, -20, 6, 8)
+      ctx.fillRect(tx + 14, -20, 6, 8)
+      // Braseiro aceso no topo/frente
+      ctx.fillStyle = '#1c1917'
+      ctx.fillRect(tx + 6, 4, 12, 10)
+      ctx.fillStyle = '#f97316'
+      ctx.fillRect(tx + 8, 5, 8, 7)
+      ctx.fillStyle = '#fef08a'
+      ctx.fillRect(tx + 10, 6, 4, 4)
+    }
+    return
+  }
+
+  if (portalId === 'east') {
+    // Arco de Pedra da Trilha do Lago com lanternas penduradas e pedras costeiras
+    ctx.fillStyle = 'rgba(5, 10, 14, 0.44)'
+    ctx.fillRect(-66, -18, 132, 38)
+    ctx.fillStyle = '#475569'
+    ctx.fillRect(-54, -12, 108, 24)
+    ctx.fillStyle = '#64748b'
+    ctx.fillRect(-50, -10, 100, 6)
+    // Pedras costeiras e pilares de arco com lanternas douradas
+    for (const px of [-64, 48]) {
+      ctx.fillStyle = '#1e293b'
+      ctx.fillRect(px, -16, 16, 32)
+      ctx.fillStyle = '#64748b'
+      ctx.fillRect(px + 2, -14, 12, 28)
+      ctx.fillStyle = '#94a3b8'
+      ctx.fillRect(px + 3, -13, 10, 6)
+      // Lanterna pendurada
+      ctx.fillStyle = '#f59e0b'
+      ctx.fillRect(px + 5, 2, 6, 7)
+      ctx.fillStyle = '#fef08a'
+      ctx.fillRect(px + 6, 3, 4, 4)
+    }
+    const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 40)
+    glow.addColorStop(0, `rgba(125, 211, 252, ${(0.28 * pulse).toFixed(3)})`)
+    glow.addColorStop(1, 'rgba(125, 211, 252, 0)')
+    ctx.fillStyle = glow
+    ctx.fillRect(-44, -14, 88, 28)
+    return
+  }
+
+  // west: Arco Treliçado de Ferro e Vidro coberto de hera e flores levando às Estufas
+  ctx.fillStyle = 'rgba(5, 12, 8, 0.42)'
+  ctx.fillRect(-66, -18, 132, 38)
+  ctx.fillStyle = '#3f5241'
+  ctx.fillRect(-54, -12, 108, 24)
+  ctx.fillStyle = '#6b7280'
+  ctx.fillRect(-50, -10, 100, 6)
+  for (const px of [-64, 48]) {
+    ctx.fillStyle = '#1e3a34'
+    ctx.fillRect(px, -16, 16, 32)
+    ctx.fillStyle = '#6ee7b7'
+    ctx.fillRect(px + 4, -12, 8, 24)
+    ctx.fillStyle = '#15803d'
+    ctx.fillRect(px + 1, -14, 5, 16)
+    ctx.fillRect(px + 10, -4, 5, 16)
+    ctx.fillStyle = '#f472b6'
+    ctx.fillRect(px + 2, -10, 3, 3)
+    ctx.fillStyle = '#fde047'
+    ctx.fillRect(px + 11, 2, 3, 3)
+  }
+  const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 40)
+  glow.addColorStop(0, `rgba(52, 211, 153, ${(0.3 * pulse).toFixed(3)})`)
+  glow.addColorStop(1, 'rgba(52, 211, 153, 0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(-44, -14, 88, 28)
+}
+
+function drawBlackLakeWestPortal(ctx: CanvasRenderingContext2D, pulse: number): void {
+  ctx.imageSmoothingEnabled = false
+
+  // Sombra da arcada costeira
+  ctx.fillStyle = 'rgba(4, 10, 18, 0.48)'
+  ctx.fillRect(-68, -18, 136, 38)
+
+  // Soleira de pedra calcária antiga com musgo
+  ctx.fillStyle = '#3a3835'
+  ctx.fillRect(-56, -12, 112, 26)
+  ctx.fillStyle = '#57534e'
+  ctx.fillRect(-52, -10, 104, 7)
+  ctx.fillStyle = '#47593a'
+  ctx.fillRect(-46, -12, 16, 4)
+  ctx.fillRect(28, 10, 18, 4)
+
+  // Folhas abertas do portão de ferro forjado
+  ctx.fillStyle = '#1e293b'
+  ctx.fillRect(-48, -13, 12, 22)
+  ctx.fillRect(36, -13, 12, 22)
+  ctx.fillStyle = '#475569'
+  ctx.fillRect(-45, -13, 2, 22)
+  ctx.fillRect(-40, -13, 2, 22)
+  ctx.fillRect(39, -13, 2, 22)
+  ctx.fillRect(44, -13, 2, 22)
+
+  // Pilares de pedra musgosa + lanternas laterais acesas
+  for (const px of [-66, 50]) {
+    ctx.fillStyle = '#252320'
+    ctx.fillRect(px, -18, 16, 34)
+    ctx.fillStyle = '#57534e'
+    ctx.fillRect(px + 2, -16, 12, 30)
+    ctx.fillStyle = '#47593a'
+    ctx.fillRect(px + 2, -16, 12, 6)
+    // Lanterna lateral quente
+    ctx.fillStyle = '#d97706'
+    ctx.fillRect(px + 4, 2, 8, 8)
+    ctx.fillStyle = '#fef08a'
+    ctx.fillRect(px + 6, 4, 4, 4)
+  }
+
+  // Halo dourado suave na passagem
+  const glow = ctx.createRadialGradient(0, 2, 4, 0, 2, 42)
+  glow.addColorStop(0, `rgba(251, 191, 36, ${(0.26 * pulse).toFixed(3)})`)
+  glow.addColorStop(1, 'rgba(251, 191, 36, 0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(-44, -12, 88, 28)
+}
+
+function drawGrandStaircaseGothicPortal(ctx: CanvasRenderingContext2D, pulse: number) {
+  ctx.imageSmoothingEnabled = false
+  // Sombra de soleira
+  ctx.fillStyle = 'rgba(6, 10, 18, 0.5)'
+  ctx.fillRect(-64, -17, 128, 34)
+  // Soleira de mármore e ardósia
+  ctx.fillStyle = '#292524'
+  ctx.fillRect(-60, -14, 120, 28)
+  ctx.fillStyle = '#57534e'
+  ctx.fillRect(-56, -11, 112, 22)
+  // Batentes de carvalho escuro com ferragens de bronze
+  ctx.fillStyle = '#3b2416'
+  ctx.fillRect(-50, -12, 100, 10)
+  ctx.fillStyle = '#5c3822'
+  ctx.fillRect(-48, -10, 96, 6)
+  ctx.fillStyle = '#b45309'
+  ctx.fillRect(-44, -8, 12, 2)
+  ctx.fillRect(32, -8, 12, 2)
+  // Colunas góticas laterais esculpidas
+  for (const px of [-64, 50]) {
+    ctx.fillStyle = '#1c1917'
+    ctx.fillRect(px, -18, 14, 36)
+    ctx.fillStyle = '#78716c'
+    ctx.fillRect(px + 2, -16, 10, 32)
+    ctx.fillStyle = '#d6cab5'
+    ctx.fillRect(px + 3, -15, 4, 28)
+    ctx.fillStyle = '#d97706'
+    ctx.fillRect(px + 2, -16, 10, 3)
+    ctx.fillRect(px + 2, 12, 10, 3)
+  }
+  // Brasão / placa dourada discreta no centro da verga
+  ctx.fillStyle = '#78350f'
+  ctx.fillRect(-12, -16, 24, 10)
+  ctx.fillStyle = '#f59e0b'
+  ctx.fillRect(-10, -14, 20, 6)
+  ctx.fillStyle = '#fef3c7'
+  ctx.fillRect(-4, -13, 8, 4)
+
+  // Halo dourado suave na soleira
+  const glow = ctx.createRadialGradient(0, 2, 4, 0, 2, 46)
+  glow.addColorStop(0, `rgba(251, 191, 36, ${(0.24 * pulse).toFixed(3)})`)
+  glow.addColorStop(1, 'rgba(251, 191, 36, 0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(-48, -12, 96, 26)
+}
+
+function drawDuelingClubTriumphalPortal(ctx: CanvasRenderingContext2D, pulse: number) {
+  ctx.imageSmoothingEnabled = false
+  // Sombra da soleira monumental
+  ctx.fillStyle = 'rgba(6, 10, 18, 0.55)'
+  ctx.fillRect(-66, -18, 132, 36)
+  // Soleira de pedra polida e carvalho
+  ctx.fillStyle = '#292524'
+  ctx.fillRect(-62, -14, 124, 28)
+  ctx.fillStyle = '#57534e'
+  ctx.fillRect(-58, -11, 116, 22)
+  // Batente em arco triunfal de pedra e bronze
+  ctx.fillStyle = '#3b2416'
+  ctx.fillRect(-50, -12, 100, 10)
+  ctx.fillStyle = '#b45309'
+  ctx.fillRect(-52, -13, 104, 3)
+  ctx.fillStyle = '#fbbf24'
+  ctx.fillRect(-48, -12, 96, 1)
+  // Colunas triunfais laterais em pedra e bronze
+  for (const px of [-66, 50]) {
+    ctx.fillStyle = '#1c1917'
+    ctx.fillRect(px, -19, 16, 38)
+    ctx.fillStyle = '#78716c'
+    ctx.fillRect(px + 2, -17, 12, 34)
+    ctx.fillStyle = '#d6cab5'
+    ctx.fillRect(px + 3, -15, 4, 30)
+    ctx.fillStyle = '#d97706'
+    ctx.fillRect(px + 2, -17, 12, 4)
+    ctx.fillRect(px + 2, 13, 12, 4)
+  }
+  // Brasão de varinhas cruzadas na verga
+  ctx.fillStyle = '#451a03'
+  ctx.fillRect(-15, -18, 30, 13)
+  ctx.fillStyle = '#d97706'
+  ctx.fillRect(-13, -16, 26, 9)
+  ctx.fillStyle = '#1e293b'
+  ctx.fillRect(-11, -14, 22, 5)
+  // Varinhas cruzadas em ouro claro
+  ctx.fillStyle = '#fde047'
+  ctx.fillRect(-6, -14, 3, 2)
+  ctx.fillRect(-3, -13, 3, 2)
+  ctx.fillRect(0, -12, 3, 2)
+  ctx.fillRect(3, -11, 3, 2)
+  ctx.fillRect(3, -14, 3, 2)
+  ctx.fillRect(0, -13, 3, 2)
+  ctx.fillRect(-3, -12, 3, 2)
+  ctx.fillRect(-6, -11, 3, 2)
+
+  // Brilho dourado suave na soleira
+  const glow = ctx.createRadialGradient(0, 2, 4, 0, 2, 48)
+  glow.addColorStop(0, `rgba(251, 191, 36, ${(0.28 * pulse).toFixed(3)})`)
+  glow.addColorStop(1, 'rgba(251, 191, 36, 0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(-48, -12, 96, 26)
+}
+
+function drawPotionsDungeonPortal(ctx: CanvasRenderingContext2D, pulse: number, isNorth: boolean) {
+  ctx.imageSmoothingEnabled = false
+  // Sombra da soleira subterrânea
+  ctx.fillStyle = 'rgba(4, 7, 12, 0.58)'
+  ctx.fillRect(-66, -18, 132, 36)
+  // Soleira de pedra úmida das masmorras
+  ctx.fillStyle = '#1f2937'
+  ctx.fillRect(-62, -14, 124, 28)
+  ctx.fillStyle = '#374151'
+  ctx.fillRect(-58, -11, 116, 22)
+  // Grade de ferro erguida na verga superior
+  ctx.fillStyle = '#111827'
+  ctx.fillRect(-50, -14, 100, 9)
+  ctx.fillStyle = '#64748b'
+  for (let gx = -44; gx <= 44; gx += 11) {
+    ctx.fillRect(gx, -14, 3, 10)
+  }
+  ctx.fillRect(-50, -10, 100, 2)
+  // Colunas laterais de pedra talhada + braseiros de chama esmeralda
+  for (const px of [-66, 50]) {
+    ctx.fillStyle = '#111827'
+    ctx.fillRect(px, -19, 16, 38)
+    ctx.fillStyle = '#4b5563'
+    ctx.fillRect(px + 2, -17, 12, 34)
+    ctx.fillStyle = '#6b7280'
+    ctx.fillRect(px + 3, -15, 4, 28)
+    if (isNorth) {
+      // Braseiro de chama esmeralda
+      ctx.fillStyle = '#1e293b'
+      ctx.fillRect(px + 3, -6, 10, 10)
+      ctx.fillStyle = '#10b981'
+      ctx.fillRect(px + 4, -5, 8, 8)
+      ctx.fillStyle = '#6ee7b7'
+      ctx.fillRect(px + 6, -4, 4, 5)
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(px + 7, -3, 2, 2)
+    }
+  }
+  // Brilho esmeralda suave na soleira
+  const glow = ctx.createRadialGradient(0, 2, 4, 0, 2, 48)
+  glow.addColorStop(0, `rgba(16, 185, 129, ${(0.28 * pulse).toFixed(3)})`)
+  glow.addColorStop(1, 'rgba(16, 185, 129, 0)')
+  ctx.fillStyle = glow
+  ctx.fillRect(-48, -12, 96, 26)
+}
+
+function drawDormitoryThemedPortal(ctx: CanvasRenderingContext2D, houseId: AcademyHouseId, pulse: number) {
+  ctx.imageSmoothingEnabled = false
+  // Sombra de contato da soleira
+  ctx.fillStyle = 'rgba(4, 6, 14, 0.56)'
+  ctx.fillRect(-66, -17, 132, 34)
+
+  if (houseId === 'ignisval') {
+    // Arco gótico rubi-ouro em pedra quente e cedro
+    ctx.fillStyle = '#291512'
+    ctx.fillRect(-62, -14, 124, 28)
+    ctx.fillStyle = '#5c2b20'
+    ctx.fillRect(-58, -11, 116, 22)
+    // Tapeçaria carmesim com borda dourada na verga
+    ctx.fillStyle = '#991b1b'
+    ctx.fillRect(-52, -14, 104, 9)
+    ctx.fillStyle = '#f59e0b'
+    ctx.fillRect(-52, -14, 104, 2)
+    ctx.fillRect(-52, -6, 104, 2)
+    // Pilares de pedra talhada & ouro
+    for (const px of [-66, 50]) {
+      ctx.fillStyle = '#1c0f0e'
+      ctx.fillRect(px, -18, 16, 36)
+      ctx.fillStyle = '#78350f'
+      ctx.fillRect(px + 2, -16, 12, 32)
+      ctx.fillStyle = '#fbbf24'
+      ctx.fillRect(px + 2, -16, 12, 3)
+      ctx.fillRect(px + 2, 13, 12, 3)
+    }
+    // Pedra-chave dourada com chama rubi
+    ctx.fillStyle = '#1c0f0e'
+    ctx.fillRect(-13, -18, 26, 13)
+    ctx.fillStyle = '#f59e0b'
+    ctx.fillRect(-11, -16, 22, 9)
+    ctx.fillStyle = '#dc2626'
+    ctx.fillRect(-5, -14, 10, 5)
+    ctx.fillStyle = '#fef08a'
+    ctx.fillRect(-2, -13, 4, 3)
+    ctx.fillStyle = '#f59e0b'
+    ctx.globalAlpha = 0.24 * pulse
+    ctx.fillRect(-46, -8, 92, 18)
+    ctx.globalAlpha = 1
+    return
+  }
+
+  if (houseId === 'aethelgard') {
+    // Arco ogival de mármore meia-noite e bronze estrelado
+    ctx.fillStyle = '#0f172a'
+    ctx.fillRect(-62, -14, 124, 28)
+    ctx.fillStyle = '#334155'
+    ctx.fillRect(-58, -11, 116, 22)
+    ctx.fillStyle = '#cbd5e1'
+    ctx.fillRect(-54, -14, 108, 6)
+    ctx.fillStyle = '#1d4ed8'
+    ctx.fillRect(-50, -9, 100, 4)
+    // Colunas de alabastro & bronze
+    for (const px of [-66, 50]) {
+      ctx.fillStyle = '#0f172a'
+      ctx.fillRect(px, -18, 16, 36)
+      ctx.fillStyle = '#94a3b8'
+      ctx.fillRect(px + 2, -16, 12, 32)
+      ctx.fillStyle = '#e2e8f0'
+      ctx.fillRect(px + 3, -15, 4, 30)
+      ctx.fillStyle = '#b45309'
+      ctx.fillRect(px + 2, -16, 12, 3)
+      ctx.fillRect(px + 2, 13, 12, 3)
+    }
+    // Estrela safira incrustada no topo do arco
+    ctx.fillStyle = '#0f172a'
+    ctx.fillRect(-12, -18, 24, 13)
+    ctx.fillStyle = '#38bdf8'
+    ctx.fillRect(-8, -13, 16, 3)
+    ctx.fillRect(-2, -16, 4, 9)
+    ctx.fillStyle = '#f8fafc'
+    ctx.fillRect(-1, -13, 2, 3)
+    ctx.fillStyle = '#38bdf8'
+    ctx.globalAlpha = 0.24 * pulse
+    ctx.fillRect(-46, -8, 92, 18)
+    ctx.globalAlpha = 1
+    return
+  }
+
+  if (houseId === 'viperion') {
+    // Portal de pedra negra gótica com serpentes de prata entrelaçadas
+    ctx.fillStyle = '#071210'
+    ctx.fillRect(-62, -14, 124, 28)
+    ctx.fillStyle = '#152926'
+    ctx.fillRect(-58, -11, 116, 22)
+    ctx.fillStyle = '#064e3b'
+    ctx.fillRect(-52, -13, 104, 7)
+    ctx.fillStyle = '#10b981'
+    ctx.fillRect(-52, -13, 104, 2)
+    // Colunas negras com serpentes de prata
+    for (const px of [-66, 50]) {
+      ctx.fillStyle = '#050d0c'
+      ctx.fillRect(px, -18, 16, 36)
+      ctx.fillStyle = '#1f3834'
+      ctx.fillRect(px + 2, -16, 12, 32)
+      // Serpente de prata sinuosa
+      ctx.fillStyle = '#cbd5e1'
+      ctx.fillRect(px + 5, -13, 6, 5)
+      ctx.fillRect(px + 8, -8, 4, 7)
+      ctx.fillRect(px + 4, -1, 6, 6)
+      ctx.fillRect(px + 7, 5, 5, 7)
+      ctx.fillStyle = '#10b981'
+      ctx.fillRect(px + 6, -12, 2, 2)
+    }
+    // Pedra-chave de serpente esmeralda
+    ctx.fillStyle = '#050d0c'
+    ctx.fillRect(-12, -18, 24, 12)
+    ctx.fillStyle = '#94a3b8'
+    ctx.fillRect(-10, -16, 20, 8)
+    ctx.fillStyle = '#10b981'
+    ctx.fillRect(-5, -14, 10, 4)
+    ctx.fillStyle = '#10b981'
+    ctx.globalAlpha = 0.25 * pulse
+    ctx.fillRect(-46, -8, 92, 18)
+    ctx.globalAlpha = 1
+    return
+  }
+
+  // Terravale: Porta redonda de toca em carvalho mel, cobre martelado e trepadeiras
+  ctx.fillStyle = '#24160b'
+  ctx.fillRect(-60, -15, 120, 30)
+  ctx.fillRect(-52, -18, 104, 36)
+  ctx.fillStyle = '#6b4223'
+  ctx.fillRect(-56, -12, 112, 24)
+  ctx.fillRect(-48, -15, 96, 30)
+  // Tábuas verticais da porta redonda de madeira
+  ctx.fillStyle = '#8c582e'
+  for (let tx = -42; tx <= 34; tx += 12) {
+    ctx.fillRect(tx, -12, 8, 24)
+  }
+  // Aro de cobre martelado com rebites
+  ctx.fillStyle = '#d97706'
+  ctx.fillRect(-54, -14, 108, 3)
+  ctx.fillRect(-54, 11, 108, 3)
+  ctx.fillStyle = '#fef08a'
+  for (const rx of [-44, -22, 0, 22, 44]) {
+    ctx.fillRect(rx - 1, -13, 2, 2)
+    ctx.fillRect(rx - 1, 11, 2, 2)
+  }
+  // Folhagens/trepadeiras nos cantos da porta de toca
+  for (const lx of [-62, 50]) {
+    ctx.fillStyle = '#15803d'
+    ctx.fillRect(lx, -14, 12, 14)
+    ctx.fillStyle = '#4ade80'
+    ctx.fillRect(lx + 2, -12, 6, 8)
+  }
+  // Maçaneta central de cobre dourado
+  ctx.fillStyle = '#f59e0b'
+  ctx.fillRect(-6, -4, 12, 8)
+  ctx.fillStyle = '#fef08a'
+  ctx.fillRect(-3, -2, 6, 4)
+  ctx.fillStyle = '#fbbf24'
+  ctx.globalAlpha = 0.22 * pulse
+  ctx.fillRect(-44, -8, 88, 16)
+  ctx.globalAlpha = 1
+}
+
 export function drawDirectionalPortal(
   ctx: CanvasRenderingContext2D,
   portal: RoomPortal,
@@ -940,6 +1584,30 @@ export function drawDirectionalPortal(
 
   if (roomId === 'library' && portal.id === 'east') {
     drawLibraryGothicPortal(ctx, pulse)
+  } else if (roomId === 'great_hall') {
+    drawGreatHallGothicPortal(ctx, pulse)
+  } else if (roomId === 'charms_classroom') {
+    drawCharmsGothicPortal(ctx, pulse)
+  } else if (roomId === 'castle_grounds') {
+    drawGroundsThemedPortal(ctx, portal.id, pulse)
+  } else if (roomId === 'black_lake_bridge') {
+    drawBlackLakeWestPortal(ctx, pulse)
+  } else if (roomId === 'grand_staircase') {
+    drawGrandStaircaseGothicPortal(ctx, pulse)
+  } else if (roomId === 'dueling_club') {
+    drawDuelingClubTriumphalPortal(ctx, pulse)
+  } else if (roomId === 'potions_dungeon') {
+    drawPotionsDungeonPortal(ctx, pulse, portal.id === 'north')
+  } else if (roomId?.startsWith('dormitory_')) {
+    drawDormitoryThemedPortal(ctx, roomId.replace('dormitory_', '') as AcademyHouseId, pulse)
+  } else if (portal.id === 'tavern_stairs_up' || portal.id === 'tavern_stairs_down') {
+    // Escada interna da Taverna: apenas brilho dourado sutil contido nos limites dos degraus (sem arco cinza vazando)
+    ctx.fillStyle = `rgba(251, 191, 36, ${(0.14 + pulse * 0.14).toFixed(3)})`
+    ctx.fillRect(-Math.round(width * 0.42), -Math.round(height * 0.36), Math.round(width * 0.84), Math.round(height * 0.72))
+    ctx.fillStyle = '#fef08a'
+    const dir = portal.id === 'tavern_stairs_up' ? -1 : 1
+    ctx.fillRect(-3, dir * 2, 6, 2)
+    ctx.fillRect(-2, dir * 4, 4, 2)
   } else if (roomId === 'central_courtyard') {
     const horizontal = width >= height
     const inward: 1 | -1 = horizontal ? (cy < 0 ? 1 : -1) : cx > 0 ? 1 : -1

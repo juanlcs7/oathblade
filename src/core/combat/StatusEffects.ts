@@ -1,6 +1,9 @@
 import { damageCombatTarget, type CombatTargetState, type ElementalStatusKind } from '../entities/CombatTarget'
 import { resolveWizardCollisions, type WallCollider } from '../physics/Collision'
 import { sweepRect } from '../physics/Sweep'
+import type { MovingStaircaseState } from '../world/MovingStaircaseSystem'
+import type { RoomDefinition } from '../world/RoomTypes'
+import { resolveEntityMovement } from '../world/WalkabilityValidator'
 import { detonateBallisticImpact } from './ElementalReactions'
 import type { CombatVisualEvent } from './Projectile'
 import { isGuardBroken } from './StabilitySystem'
@@ -13,7 +16,14 @@ export function applyElementalStatus(target: CombatTargetState, status: Elementa
   if (durationSec > 0) target.statuses[status] = Math.max(target.statuses[status] ?? 0, durationSec)
 }
 
-export function updateTargetStatuses(target: CombatTargetState, walls: WallCollider[], dt: number, events: CombatVisualEvent[] = []) {
+export function updateTargetStatuses(
+  target: CombatTargetState,
+  walls: WallCollider[],
+  dt: number,
+  events: CombatVisualEvent[] = [],
+  room?: RoomDefinition,
+  movingStaircase?: MovingStaircaseState,
+) {
   if (dt <= 0 || !Number.isFinite(dt) || target.hp <= 0) return
   const burn = Math.min(target.statuses.burning ?? 0, dt)
   const intense = Math.min(dt, Math.max(0, (target.statuses.burning ?? 0) - 3))
@@ -44,9 +54,20 @@ export function updateTargetStatuses(target: CombatTargetState, walls: WallColli
       return
     }
   }
-  const body = { position: { x: target.position.x + v.x * travel, y: target.position.y + v.y * travel }, velocity: v, radius: target.radius }
-  resolveWizardCollisions(body, walls)
-  target.position = body.position
+  const nextX = target.position.x + v.x * travel
+  const nextY = target.position.y + v.y * travel
+  if (room) {
+    const resolved = resolveEntityMovement(room, target.position.x, target.position.y, nextX, nextY, target.radius, movingStaircase)
+    target.position = { x: resolved.x, y: resolved.y }
+    if (resolved.didCollide) {
+      v.x *= 0.35
+      v.y *= 0.35
+    }
+  } else {
+    const body = { position: { x: nextX, y: nextY }, velocity: v, radius: target.radius }
+    resolveWizardCollisions(body, walls)
+    target.position = body.position
+  }
   v.x *= damping
   v.y *= damping
   if (Math.hypot(v.x, v.y) < 0.1) {

@@ -1,11 +1,27 @@
 import type { Rect, Vector2D } from '../../shared/types'
 import { Camera2D } from '../engine/Camera2D'
+import { SpatialColliderGrid } from '../physics/SpatialColliderGrid'
+import {
+  purchaseVillageShopItem,
+  VILLAGE_SHOPS,
+  type ActiveVillageBuff,
+  type HighRiskContract,
+  type SurpriseCandyEffect,
+  type VillageShopId,
+} from '../economy/VillageShopsSystem'
+import {
+  getActiveWalkInBuildingIds,
+  getBrumaAltaSubRegionAt,
+  type BrumaAltaSubRegion,
+  type WalkInBuildingId,
+} from './BrumaAltaWorld'
 import { canFastTravelTo, getFastTravelSpawnPosition } from './FastTravelSystem'
+import { getNavigationRoute, type NavigationRouteSummary } from './CastleNavigationSystem'
 import { createSecretTrialState, createMirrorOathOpponent, grantSecretTrialExclusiveReward, type SecretTrialVictorySummary } from '../quests/SecretTrialSystem'
 import { createFirstBoss } from '../bosses/BossAI'
 import type { BossEntityState } from '../bosses/BossTypes'
 import { rollBossVictoryRewards, type BossVictorySummary } from '../bosses/BossLoot'
-import type { ResourceWallet } from '../inventory/ResourceTypes'
+import { DEFAULT_INITIAL_PATRONOS, type ResourceWallet } from '../inventory/ResourceTypes'
 import { craftWorkshopRecipe } from '../inventory/CraftingFusionSystem'
 import { executeRefineTransfer } from '../wand/WandTransferSystem'
 import { clampWizardVitals, createWizard, recalculateWizardStats, updateWizardMovement, type WizardState } from '../entities/Wizard'
@@ -23,6 +39,62 @@ import {
   type SpellMasteryMap,
 } from '../spells/SpellMasterySystem'
 import type { SpellId } from '../combat/Spells'
+import { SPELLS } from '../combat/Spells'
+import {
+  addGemToBag,
+  cloneRelicGearState,
+  computeDetailedCombatPower,
+  computeRelicAndGemBonuses,
+  createInitialRelicGearState,
+  dismantleInventoryItem,
+  enhanceEquippedItem,
+  equipFromInventorySlot,
+  equipInventoryItem,
+  fuseThreeGems,
+  GEM_CATALOG,
+  GEM_TYPES,
+  grantEquipmentDropToInventory,
+  moveInventorySlot,
+  RELIC_SLOT_CATALOG,
+  socketGemIntoSlot,
+  summonArcaneEquipment,
+  unequipSlotToInventory,
+  unlockNextInventoryPage,
+  unsocketGemFromSlot,
+  upgradeRelicSlotInState,
+  type CombatPowerBreakdown,
+  type GemType,
+  type PowerSurgeEvent,
+  type RelicGearState,
+  type RelicSlotId,
+} from '../progression/RelicAndPowerSystem'
+import {
+  applyWandCeremonyResult,
+  awakenWandTier,
+  computeWandStats,
+  forgeOrSelectWandBlueprint,
+  forgeWandOfWands,
+  grantMythicBossElderFragments,
+  grantTop1DuelingElderFragments,
+  refineWandLevels,
+  summonWandOfWandsAstralChest,
+  toggleWandOfWandsEquip,
+  WAND_CORE_CATALOG,
+  WAND_RARITY_TIER_META,
+  WAND_WOOD_CATALOG,
+  type WandCoreId,
+  type WandWoodId,
+} from '../progression/WandSystem'
+import {
+  ATTRIBUTE_KEYS,
+  calculateAttributeResetCoinFee,
+  calculateTotalInvestedCoins,
+  computeAttributeMilestoneBonuses,
+  evaluateWizardBuildArchetype,
+  previewAttributeSteps,
+  resetAttributeTraining,
+  trainAttributeSteps,
+} from '../progression/AttributeTrainingSystem'
 import { computeEquippedWandEffects, createStarterWandLoadout } from '../wand/WandCalculator'
 import { computeWizardStats } from '../progression/StatsCalculator'
 import type { WandPartSlot, WandPartInstance } from '../wand/WandTypes'
@@ -66,11 +138,59 @@ import {
   updateMovingStaircase,
   type MovingStaircaseState,
 } from './MovingStaircaseSystem'
+import { resolveEntityMovement } from './WalkabilityValidator'
 import { ATTRIBUTE_DISPLAY_INFO, previewAttributeUpgrade, purchaseAttributeUpgrade } from '../progression/TrainingSystem'
 import type { AttributeKey } from '../progression/StatsTypes'
 import type { InteractionPayload, InteractiveProp, RoomDefinition, RoomId } from './RoomTypes'
 
 import { claimQuestReward, createInitialQuestLog, recordQuestEvent } from '../quests/QuestSystem'
+import {
+  equipWardrobeItem,
+  mergeWizardAppearanceIntoBase,
+  syncWardrobeUnlocksFromProgress,
+  updateBaseAppearance,
+  type WardrobeBaseAppearance,
+  type WardrobeSlot,
+  type WardrobeUnlockNotice,
+} from '../appearance/WardrobeSystem'
+import {
+  applyCosmeticOverride,
+  clearSlotDyes,
+  deleteOutfitPreset,
+  hideVisualEquipment,
+  loadOutfitPreset,
+  removeCosmeticOverride,
+  restoreDefaultAppearance,
+  saveOutfitPreset,
+  setSlotDyeChannel,
+  showVisualEquipment,
+  syncTransmogFromRelicGear,
+  syncTransmogFromWardrobe,
+  syncWardrobeSlotEquipToTransmog,
+  unlockAppearance,
+  type VisualSlotId,
+} from '../appearance/TransmogSystem'
+import type { DyeChannelId } from '../appearance/DyeCatalog'
+import {
+  computeVisualDescriptorId,
+  resolveCharacterVisualDescriptor,
+  type CharacterVisualDescriptor,
+} from '../appearance/VisualDescriptor'
+import {
+  advanceInteractiveQuestStep,
+  claimExpandedQuestReward,
+  countExpandedReadyQuests,
+  createInitialExpandedQuestState,
+  findInteractiveQuestForProp,
+  getQuestTargetRoomId,
+  recordExpandedQuestEvent,
+  rerollTemporaryQuest,
+  resolveInteractiveQuestChoice,
+  tickQuests,
+  type ActiveQuestInteractionModal,
+  type ExpandedQuestEvent,
+  type ExpandedQuestState,
+} from '../quests/QuestEngine'
 import type { QuestId, QuestTriggerEvent } from '../quests/QuestTypes'
 
 const panelDescriptions = {
@@ -89,10 +209,15 @@ export class WorldManager implements WorldCombatContext {
   readonly wizard: WizardState
   readonly grimoire: GrimoireState = createDefaultGrimoireState()
   readonly spellMastery: SpellMasteryMap = createInitialSpellMasteryMap()
+  readonly relicGear: RelicGearState = createInitialRelicGearState()
+  lastPowerSurge: PowerSurgeEvent | null = null
+  private nextPowerSurgeId = 1
   readonly comboTrials: ComboTrialProgressState = createInitialComboTrialState()
   readonly combatTelemetry = new CombatTelemetryTracker()
   private elapsedWorldSec = 0
   readonly questLog = createInitialQuestLog()
+  expandedQuests: ExpandedQuestState = createInitialExpandedQuestState()
+  activeQuestChoiceModal: ActiveQuestInteractionModal | null = null
   readonly rankedLadder = createRankedLadder()
   private rankedRewardPaid = false
   readonly secretTrial = createSecretTrialState()
@@ -124,10 +249,33 @@ export class WorldManager implements WorldCombatContext {
   readonly movingStaircase: MovingStaircaseState = createInitialMovingStaircaseState()
   lastStairShiftStarted = false
   lastTransitionEvent: { from: RoomId; to: RoomId; roomName: string } | null = null
+  trackedDestinationRoomId: RoomId | null = null
+  currentSubRegion: BrumaAltaSubRegion | null = null
+  activeBuildingIds: WalkInBuildingId[] = []
+  readonly spatialGrid = new SpatialColliderGrid(256)
+  isSitting = false
+  activeSeatId: string | null = null
+  readonly activeVillageBuffs: ActiveVillageBuff[] = []
+  readonly rareIngredients: Record<string, number> = {}
+  readonly highRiskContracts: HighRiskContract[] = []
+  lastSurpriseCandy: { id: number; effect: SurpriseCandyEffect; timestampMs: number } | null = null
+  private nextCandyEventId = 1
+  lastWandOfWandsCelebration: { id: number; timestampMs: number; message: string } | null = null
+  private nextCelebrationId = 1
+  random = (): number => (this.bossLootRng ? this.bossLootRng() : this.nextLootRandom())
   lockedTargetId: string | null = null
   secretWallUnlocked = false
   secretChestOpened = false
-  readonly wallet: ResourceWallet = { runes: 0, coins: 0, mysteriousShards: 0, refineMaterials: 45, bossFragments: 4, rarePieceShards: 0, epicPieceShards: 0 }
+  readonly wallet: ResourceWallet = {
+    runes: 0,
+    coins: 0,
+    mysteriousShards: 0,
+    refineMaterials: 45,
+    bossFragments: 4,
+    rarePieceShards: 0,
+    epicPieceShards: 0,
+    patronos: DEFAULT_INITIAL_PATRONOS,
+  }
   get sessionRewards() { return this.wallet }
   activeInteraction: InteractionPayload | null = null
   discoveredRooms: RoomId[]
@@ -163,27 +311,76 @@ export class WorldManager implements WorldCombatContext {
     return activeBoss || activeRanked || activeTrial || activeRival
   }
 
+  setMapDestination(roomId: RoomId | null): void {
+    if (roomId === null || roomId === this.currentRoomId) {
+      this.trackedDestinationRoomId = null
+      return
+    }
+    this.trackedDestinationRoomId = roomId
+  }
+
+  clearMapDestination(): void {
+    this.trackedDestinationRoomId = null
+  }
+
+  getTrackedNavigationRoute(): NavigationRouteSummary | null {
+    if (!this.trackedDestinationRoomId) return null
+    if (this.trackedDestinationRoomId === this.currentRoomId) {
+      this.trackedDestinationRoomId = null
+      return null
+    }
+    const includeSecret =
+      this.secretWallUnlocked || this.discoveredRooms.includes('secret_chamber')
+    return getNavigationRoute(this.currentRoomId, this.trackedDestinationRoomId, includeSecret)
+  }
+
+  isPlayerNearFastTravelHearth(): boolean {
+    if (
+      this.activeInteraction?.type === 'panel' &&
+      this.activeInteraction.panelKind === 'fast_travel_hearth'
+    ) {
+      return true
+    }
+    const hearths = this.room.props.filter(prop => prop.kind === 'fast_travel_hearth')
+    return hearths.some(
+      hearth => distanceToRect(this.wizard.position, hearth.bounds) <= hearth.interactRadius + 24,
+    )
+  }
+
+  triggerHearthFlameArrival(): void {
+    this.combatEvents.push({ type: 'fast_travel', position: { ...this.wizard.position } })
+  }
+
   openFastTravel(): void {
     this.activeInteraction = {
       type: 'panel',
       panelKind: 'fast_travel_hearth',
-      title: 'Lareiras do Castelo',
+      title: 'Rede de Lareiras Arcanas',
       description: panelDescriptions.fast_travel_hearth,
     }
   }
 
-  fastTravelToRoom(targetRoomId: RoomId): boolean {
+  fastTravelViaHearth(targetRoomId: RoomId): { ok: boolean; reason?: string } {
+    if (!this.isPlayerNearFastTravelHearth()) {
+      return { ok: false, reason: 'Aproxime-se de uma Lareira Arcana para viajar.' }
+    }
     const check = canFastTravelTo(targetRoomId, {
       currentRoomId: this.currentRoomId,
       discoveredRooms: this.discoveredRooms,
       hasActiveEncounter: this.hasActiveEncounter,
       playerHouseId: this.wizard.appearance.houseId,
     })
-    if (!check.allowed) return false
+    if (!check.allowed) {
+      return { ok: false, reason: check.reason }
+    }
     const from = this.room.id
     this.clearTransientRoomState()
     this.room = CASTLE_ROOMS[targetRoomId]
     this.markRoomDiscovered(targetRoomId)
+    this.recordExpandedQuestProgress({ type: 'room_entered', roomId: targetRoomId })
+    if (this.trackedDestinationRoomId === targetRoomId) {
+      this.trackedDestinationRoomId = null
+    }
     const spawn = getFastTravelSpawnPosition(targetRoomId)
     this.wizard.position = { ...spawn }
     this.wizard.velocity = { x: 0, y: 0 }
@@ -194,8 +391,12 @@ export class WorldManager implements WorldCombatContext {
     this.camera.position = { ...this.wizard.position }
     this.camera.target = this.wizard.position
     this.cameraSnapVersion++
-    this.combatEvents.push({ type: 'fast_travel', position: { ...this.wizard.position } })
-    return true
+    this.triggerHearthFlameArrival()
+    return { ok: true }
+  }
+
+  fastTravelToRoom(targetRoomId: RoomId): boolean {
+    return this.fastTravelViaHearth(targetRoomId).ok
   }
 
   private clearTransientRoomState(): void {
@@ -277,6 +478,10 @@ export class WorldManager implements WorldCombatContext {
       ...appearance,
       studentName: cleanName,
     }
+    this.wizard.wardrobe.base = mergeWizardAppearanceIntoBase(
+      this.wizard.wardrobe.base,
+      this.wizard.appearance,
+    )
   }
 
   get combatTargets() {
@@ -390,12 +595,16 @@ export class WorldManager implements WorldCombatContext {
       }),
     })
     this.bossKillCount++
+    const droppedGem = this.grantTier1Gem()
+    grantEquipmentDropToInventory(this.relicGear, 'epic', () => this.nextLootRandom())
+    grantMythicBossElderFragments(this.wizard.wand, () => this.nextLootRandom())
     this.boss.hazardZones = []
     this.boss.activePattern = null
     this.boss.telegraphBeamTimer = 0
     this.projectiles.length = 0
     this.beamClash = null
     this.combatEvents.push({ type: 'coins_earned', amount: this.lastBossVictory.coinsEarned, position: { ...this.boss.position } })
+    void droppedGem
   }
 
   returnFromBoss(): void {
@@ -468,6 +677,12 @@ export class WorldManager implements WorldCombatContext {
       if (this.rankedRewardPaid || !this.rival || this.rival.hp > 0 || this.wizard.hp <= 0) return 0
       this.rankedRewardPaid = true
       resolveRankedDuelVictory(this.rankedLadder, rank, this.wizard, this.wallet)
+      this.grantTier1Gem()
+      grantEquipmentDropToInventory(this.relicGear, rank >= 4 ? 'epic' : 'rare', () => this.nextLootRandom())
+      if (rank >= 6) {
+        grantTop1DuelingElderFragments(this.wizard.wand, () => this.nextLootRandom())
+      }
+      this.syncWizardCombatPower(`Vitória Rank #${rank}`)
       return this.rankedLadder.lastVictorySummary?.coinsEarned ?? 0
     }
     this.wallet.refineMaterials += 4
@@ -500,8 +715,24 @@ export class WorldManager implements WorldCombatContext {
     }
     const solids = this.room.props.filter(prop => prop.solid !== false)
     this.colliders = [...this.room.walls, ...solids]
+    this.spatialGrid.buildFromColliders(this.colliders)
     this.projectileWalls = [...this.room.walls, ...solids.filter(prop => prop.kind !== 'training_dummy')]
     this.lockedTargetId = null
+    this.isSitting = false
+    this.activeSeatId = null
+    this.updateBrumaAltaZoneTracking()
+    this.camera.setRoomBounds(this.room.size, true)
+  }
+
+  private updateBrumaAltaZoneTracking(): void {
+    if (this.room.id !== 'bruma_alta_valley') {
+      this.currentSubRegion = null
+      this.activeBuildingIds = []
+      return
+    }
+    const { x, y } = this.wizard.position
+    this.currentSubRegion = getBrumaAltaSubRegionAt(x, y)
+    this.activeBuildingIds = getActiveWalkInBuildingIds(x, y)
   }
 
   update(dt: number, inputFrame: PlayerInputFrame): void {
@@ -522,6 +753,9 @@ export class WorldManager implements WorldCombatContext {
       return
     }
     if (!Number.isFinite(dt) || dt <= 0) return
+    if (this.lastPowerSurge) {
+      this.clearExpiredPowerSurge(Date.now())
+    }
     this.elapsedWorldSec += dt
     this.worldTimeNormalized = advanceDayNightTime(this.worldTimeNormalized, dt)
     this.lastStairShiftStarted = false
@@ -530,24 +764,60 @@ export class WorldManager implements WorldCombatContext {
       if (stairUpdate.didStartShift) this.lastStairShiftStarted = true
     }
     updateComboTrialTimer(this.comboTrials, dt)
+    tickQuests(this.expandedQuests, dt)
+    // Atualiza buffs ativos das lojas da Vila de Bruma-Alta
+    for (let i = this.activeVillageBuffs.length - 1; i >= 0; i--) {
+      this.activeVillageBuffs[i].remainingSec -= dt
+      if (this.activeVillageBuffs[i].remainingSec <= 0) {
+        this.activeVillageBuffs.splice(i, 1)
+      }
+    }
+    // Se estiver sentado em uma cadeira da taverna: recupera HP/MP passivamente e levanta ao mover
+    if (this.isSitting) {
+      if (Math.hypot(inputFrame.move.x, inputFrame.move.y) > 0.15 || inputFrame.dashJustPressed) {
+        this.standUpFromSeat()
+      } else {
+        wizard.hp = Math.min(wizard.maxHp, wizard.hp + wizard.maxHp * 0.08 * dt)
+        wizard.magic = Math.min(wizard.maxMagic, wizard.magic + wizard.maxMagic * 0.12 * dt)
+        wizard.velocity = { x: 0, y: 0 }
+        return
+      }
+    }
     const prevX = wizard.position.x
     const prevY = wizard.position.y
-    const pace = (wantsShield(wizard, inputFrame, dt) ? 0.7 : 1) * (wizard.statuses.chilled ? 0.6 : 1)
+    const buffSpeedMult = this.activeVillageBuffs.reduce((acc, b) => acc * (b.moveSpeedMult ?? 1), 1)
+    const pace = (wantsShield(wizard, inputFrame, dt) ? 0.7 : 1) * (wizard.statuses.chilled ? 0.6 : 1) * buffSpeedMult
     if (wizard.dashTimer > 0) {
       wizard.position.x += wizard.velocity.x * dt
       wizard.position.y += wizard.velocity.y * dt
     } else updateWizardMovement(wizard, { moveX: inputFrame.move.x * pace, moveY: inputFrame.move.y * pace, aimDirection: inputFrame.aimDirection }, dt)
-    resolveWizardCollisions(wizard, this.colliders)
+    const nearbyWalls = this.spatialGrid.queryNearbyColliders(
+      wizard.position.x,
+      wizard.position.y,
+      wizard.radius + 96,
+    )
+    resolveWizardCollisions(wizard, nearbyWalls)
+    this.updateBrumaAltaZoneTracking()
     if (
       this.room.id === 'grand_staircase' &&
       this.movingStaircase.phase !== 'shifting' &&
       !isPointSupportedByStaircase(this.movingStaircase, wizard.position.x, wizard.position.y, this.room.size.width, this.room.size.height) &&
       isPointSupportedByStaircase(this.movingStaircase, prevX, prevY, this.room.size.width, this.room.size.height)
     ) {
-      wizard.position.x = prevX
-      wizard.position.y = prevY
-      wizard.velocity.x = 0
-      wizard.velocity.y = 0
+      const slid = resolveEntityMovement(
+        this.room,
+        prevX,
+        prevY,
+        wizard.position.x,
+        wizard.position.y,
+        wizard.radius,
+        this.movingStaircase,
+        { checkSolidProps: false },
+      )
+      wizard.position.x = slid.x
+      wizard.position.y = slid.y
+      if (slid.x === prevX) wizard.velocity.x = 0
+      if (slid.y === prevY) wizard.velocity.y = 0
     }
     this.portalCooldown = Math.max(0, this.portalCooldown - dt)
     this.herbologyHarvestCooldownRemaining = Math.max(0, this.herbologyHarvestCooldownRemaining - dt)
@@ -573,6 +843,10 @@ export class WorldManager implements WorldCombatContext {
     this.clearTransientRoomState()
     this.room = CASTLE_ROOMS[door.targetRoomId]
     this.markRoomDiscovered(this.room.id)
+    this.recordExpandedQuestProgress({ type: 'room_entered', roomId: this.room.id })
+    if (this.trackedDestinationRoomId === this.room.id) {
+      this.trackedDestinationRoomId = null
+    }
     wizard.position = { ...door.targetSpawn }
     wizard.velocity = { x: 0, y: 0 }
     this.portalCooldown = 0.6
@@ -597,21 +871,263 @@ export class WorldManager implements WorldCombatContext {
     return (Object.keys(ATTRIBUTE_DISPLAY_INFO) as AttributeKey[]).map(attr => previewAttributeUpgrade(this.wizard, attr, this.wallet.coins))
   }
 
-  upgradeWizardAttribute(attr: AttributeKey): boolean {
-    const result = purchaseAttributeUpgrade(this.wizard, this.wallet, attr)
-    if (result.success && this.activeInteraction?.type === 'panel' && this.activeInteraction.panelKind === 'attribute_training') {
+  previewAttributeTraining(attr: AttributeKey, steps: 1 | 5) {
+    return previewAttributeSteps(this.wizard, attr, steps, this.wallet.coins)
+  }
+
+  trainAttribute(attr: AttributeKey, steps: 1 | 5) {
+    const previousPc = this.wizard.computedStats.combatPower
+    const res = trainAttributeSteps(this.wizard, this.wallet, attr, steps)
+    if (!res.ok) return res
+    const milestoneSuffix =
+      res.unlockedMilestones.length > 0
+        ? ` · Marco: ${res.unlockedMilestones[res.unlockedMilestones.length - 1].title}!`
+        : ''
+    this.syncWizardCombatPower(
+      `${ATTRIBUTE_DISPLAY_INFO[attr].label} Nv. ${res.newLevel}${milestoneSuffix}`,
+      previousPc,
+    )
+    if (this.activeInteraction?.type === 'panel' && this.activeInteraction.panelKind === 'attribute_training') {
       this.activeInteraction = { ...this.activeInteraction, stats: this.wizard.computedStats }
+    }
+    return {
+      ...res,
+      pcDelta: Math.max(0, this.wizard.computedStats.combatPower - previousPc),
+    }
+  }
+
+  resetAttributes(currency: 'coins' | 'patronos') {
+    const res = resetAttributeTraining(this.wizard, this.wallet, currency)
+    if (!res.ok) return res
+    this.syncWizardCombatPower()
+    if (this.activeInteraction?.type === 'panel' && this.activeInteraction.panelKind === 'attribute_training') {
+      this.activeInteraction = { ...this.activeInteraction, stats: this.wizard.computedStats }
+    }
+    return res
+  }
+
+  getAttributeTrainingSummary() {
+    const levels = { ...this.wizard.statSources.trainingLevels }
+    const archetype = evaluateWizardBuildArchetype(levels)
+    const milestoneSummary = computeAttributeMilestoneBonuses(levels)
+    const totalInvestedCoins = calculateTotalInvestedCoins(levels)
+    const resetCoinsFee = calculateAttributeResetCoinFee(levels)
+    const previews1 = ATTRIBUTE_KEYS.map(attr => previewAttributeSteps(this.wizard, attr, 1, this.wallet.coins))
+    const previews5 = ATTRIBUTE_KEYS.map(attr => previewAttributeSteps(this.wizard, attr, 5, this.wallet.coins))
+    return {
+      levels,
+      archetype,
+      milestoneSummary,
+      totalInvestedCoins,
+      resetCoinsFee,
+      previews1,
+      previews5,
+    }
+  }
+
+  upgradeWizardAttribute(attr: AttributeKey): boolean {
+    const previousPc = this.wizard.computedStats.combatPower
+    const result = purchaseAttributeUpgrade(this.wizard, this.wallet, attr)
+    if (result.success) {
+      this.syncWizardCombatPower(`${ATTRIBUTE_DISPLAY_INFO[attr].label} Nv. ${result.newLevel}`, previousPc)
+      if (this.activeInteraction?.type === 'panel' && this.activeInteraction.panelKind === 'attribute_training') {
+        this.activeInteraction = { ...this.activeInteraction, stats: this.wizard.computedStats }
+      }
     }
     return result.success
   }
 
   get readyQuestCount(): number {
-    return Object.values(this.questLog).filter(quest => quest.status === 'ready_to_claim').length
+    const baseReady = Object.values(this.questLog).filter(quest => quest.status === 'ready_to_claim').length
+    return baseReady + countExpandedReadyQuests(this.expandedQuests)
   }
 
-  recordQuestEvent(event: QuestTriggerEvent) { return recordQuestEvent(this.questLog, event) }
+  recordQuestEvent(event: QuestTriggerEvent) {
+    const res = recordQuestEvent(this.questLog, event)
+    if (
+      event.type === 'parry_landed' ||
+      event.type === 'elemental_reaction_triggered' ||
+      event.type === 'guard_break_landed'
+    ) {
+      recordExpandedQuestEvent(this.expandedQuests, { type: event.type, roomId: this.room.id })
+    }
+    return res
+  }
 
-  claimSidequest(id: QuestId) { return claimQuestReward(id, this.questLog, this.wizard, this.wallet) }
+  recordExpandedQuestProgress(event: ExpandedQuestEvent): string[] {
+    return recordExpandedQuestEvent(this.expandedQuests, { ...event, roomId: event.roomId ?? this.room.id })
+  }
+
+  setTrackedQuest(questId: string | null): void {
+    this.expandedQuests.trackedQuestId = questId
+  }
+
+  routeToQuestRoom(questId: string): { ok: boolean; targetRoomId: RoomId | null } {
+    const targetRoomId = getQuestTargetRoomId(this.expandedQuests, questId)
+    if (!targetRoomId) return { ok: false, targetRoomId: null }
+    this.setTrackedQuest(questId)
+    this.setMapDestination(targetRoomId)
+    return { ok: true, targetRoomId }
+  }
+
+  rerollTemporaryQuestSlot(slotIndex: number) {
+    return rerollTemporaryQuest(this.expandedQuests, this.wallet, slotIndex)
+  }
+
+  resolveActiveQuestChoice(choiceId: string) {
+    if (!this.activeQuestChoiceModal) return { ok: false, reason: 'Nenhuma escolha de missão ativa.' }
+    const res = resolveInteractiveQuestChoice(this.expandedQuests, this.activeQuestChoiceModal.questId, choiceId)
+    if (res.ok) {
+      this.activeQuestChoiceModal = null
+    }
+    return res
+  }
+
+  closeQuestInteractionModal(): void {
+    this.activeQuestChoiceModal = null
+  }
+
+  claimAnyQuest(questId: string): { ok: boolean; pcDelta: number; reason?: string } {
+    if (questId in this.questLog) {
+      const res = this.claimSidequest(questId as QuestId)
+      return { ok: res.success, pcDelta: res.pcDelta, reason: res.reason }
+    }
+    const previousPc = this.wizard.computedStats.combatPower
+    const res = claimExpandedQuestReward(this.expandedQuests, questId, this.wizard, this.wallet, {
+      onGrantGem: gemType => {
+        const key = `${gemType}_1`
+        this.relicGear.gemBag[key] = (this.relicGear.gemBag[key] ?? 0) + 1
+      },
+      onGrantWandFragments: amount => {
+        this.wizard.wand.elderWandFragments = Math.max(0, (this.wizard.wand.elderWandFragments ?? 0) + amount)
+      },
+    })
+    if (res.ok) {
+      this.syncWizardCombatPower(res.title ? `Missão: ${res.title}` : 'Recompensa de Missão', previousPc)
+      this.syncWardrobeUnlocks()
+    }
+    return { ok: res.ok, pcDelta: res.pcDelta, reason: res.reason }
+  }
+
+  claimSidequest(id: QuestId) {
+    const previousPc = this.wizard.computedStats.combatPower
+    const res = claimQuestReward(id, this.questLog, this.wizard, this.wallet)
+    if (res.success) {
+      this.syncWizardCombatPower('Recompensa de Quest', previousPc)
+      this.syncWardrobeUnlocks()
+    }
+    return res
+  }
+
+  get lastUnlockedWardrobeItem(): WardrobeUnlockNotice | null {
+    return this.wizard.wardrobe.lastUnlockedItem
+  }
+
+  syncWardrobeUnlocks() {
+    let rankedWins = 0
+    for (const wins of Object.values(this.rankedLadder.defeatedRanks)) {
+      if (wins > 0) rankedWins += wins
+    }
+    const unlocked = syncWardrobeUnlocksFromProgress(this.wizard.wardrobe, {
+      secretTrialCompleted: this.secretTrial.status === 'completed' || this.secretTrial.rewardClaimed,
+      observatoryQuestClaimed: this.expandedQuests.interactiveQuests.interactive_observatory_mystery?.status === 'claimed',
+      brumaOrderQuestClaimed: this.expandedQuests.interactiveQuests.interactive_bruma_order?.status === 'claimed',
+      parryOrAlchemistClaimed:
+        this.questLog.quest_parry_initiate.status === 'claimed' ||
+        this.questLog.quest_elemental_alchemist.status === 'claimed',
+      rankedDuelWins: rankedWins,
+      hasWandOfWands: this.wizard.wand.hasWandOfWands,
+      purchasedShopIds: this.wizard.wardrobe.purchasedShopIds,
+    })
+    syncTransmogFromWardrobe(this.wizard.transmog, this.wizard.wardrobe)
+    syncTransmogFromRelicGear(this.wizard.transmog, this.relicGear)
+    return unlocked
+  }
+
+  equipWardrobePiece(slot: WardrobeSlot, itemId: string) {
+    const res = equipWardrobeItem(this.wizard.wardrobe, slot, itemId)
+    if (res.ok) {
+      syncWardrobeSlotEquipToTransmog(this.wizard.transmog, slot, itemId)
+    }
+    return res
+  }
+
+  updateWizardBaseAppearance(partial: Partial<WardrobeBaseAppearance>) {
+    const res = updateBaseAppearance(this.wizard.wardrobe, partial)
+    if (res.ok) {
+      // Mantém wizard.appearance 100% sincronizado com os tipos canônicos unificados (sem descartar opções)
+      if (partial.skinTone) this.wizard.appearance.skinToneId = partial.skinTone
+      if (partial.hairStyle) this.wizard.appearance.hairStyleId = partial.hairStyle
+      if (partial.hairColor) this.wizard.appearance.hairColorId = partial.hairColor
+      if (partial.faceAccessory !== undefined) {
+        if (partial.faceAccessory === 'none') {
+          removeCosmeticOverride(this.wizard.transmog, 'face_accessory')
+          hideVisualEquipment(this.wizard.transmog, 'face_accessory')
+        } else {
+          const faceAppId = `face_${partial.faceAccessory}`
+          unlockAppearance(this.wizard.transmog, faceAppId)
+          applyCosmeticOverride(this.wizard.transmog, 'face_accessory', faceAppId)
+        }
+      }
+    }
+    return res
+  }
+
+  // === OPERAÇÕES DE TRANSMOG, TINTURAS, PRESETS E DESCRITOR VISUAL ===
+
+  getCharacterVisualDescriptor(): CharacterVisualDescriptor {
+    return resolveCharacterVisualDescriptor({
+      appearance: this.wizard.appearance,
+      wardrobe: this.wizard.wardrobe,
+      transmog: this.wizard.transmog,
+      relicGear: this.relicGear,
+      wand: this.wizard.wand,
+    })
+  }
+
+  getCharacterVisualId(): string {
+    return computeVisualDescriptorId(this.getCharacterVisualDescriptor())
+  }
+
+  applyTransmogOverride(slot: VisualSlotId, appearanceId: string) {
+    return applyCosmeticOverride(this.wizard.transmog, slot, appearanceId)
+  }
+
+  clearTransmogOverride(slot: VisualSlotId) {
+    return removeCosmeticOverride(this.wizard.transmog, slot)
+  }
+
+  hideTransmogSlot(slot: VisualSlotId) {
+    return hideVisualEquipment(this.wizard.transmog, slot)
+  }
+
+  showTransmogSlot(slot: VisualSlotId) {
+    return showVisualEquipment(this.wizard.transmog, slot)
+  }
+
+  setTransmogSlotDye(slot: VisualSlotId, channel: DyeChannelId, dyeId: string | null) {
+    return setSlotDyeChannel(this.wizard.transmog, slot, channel, dyeId)
+  }
+
+  clearTransmogSlotDyes(slot: VisualSlotId) {
+    return clearSlotDyes(this.wizard.transmog, slot)
+  }
+
+  restoreDefaultTransmog() {
+    return restoreDefaultAppearance(this.wizard.transmog)
+  }
+
+  saveTransmogPreset(name: string, presetId?: string) {
+    return saveOutfitPreset(this.wizard.transmog, name, presetId)
+  }
+
+  loadTransmogPreset(presetId: string) {
+    return loadOutfitPreset(this.wizard.transmog, presetId)
+  }
+
+  deleteTransmogPreset(presetId: string) {
+    return deleteOutfitPreset(this.wizard.transmog, presetId)
+  }
 
   openAttributeTraining(title = 'Treinamento de atributos'): void {
     this.activeInteraction = { type: 'panel', panelKind: 'attribute_training', title, description: title, stats: this.wizard.computedStats }
@@ -652,7 +1168,266 @@ export class WorldManager implements WorldCombatContext {
   }
 
   upgradeSpellMasteryLevel(spellId: SpellId): boolean {
-    return upgradeSpellMastery(spellId, this.spellMastery, this.wallet).success
+    const previousPc = this.wizard.computedStats.combatPower
+    const res = upgradeSpellMastery(spellId, this.spellMastery, this.wallet)
+    if (res.success) {
+      this.syncWizardCombatPower(`Maestria ${SPELLS[spellId].name} Nv. ${res.newLevel}`, previousPc)
+    }
+    return res.success
+  }
+
+  private getAcademyRankIndex(): number {
+    let count = 0
+    for (const wins of Object.values(this.rankedLadder.defeatedRanks)) {
+      if (wins > 0) count++
+    }
+    return count
+  }
+
+  private nextLootRandom(): number {
+    this.lootSeed = (Math.imul(1664525, this.lootSeed) + 1013904223) >>> 0
+    return this.lootSeed / 4294967296
+  }
+
+  private grantTier1Gem(): GemType {
+    const idx = Math.floor(this.nextLootRandom() * GEM_TYPES.length)
+    const gemType = GEM_TYPES[idx]
+    addGemToBag(this.relicGear.gemBag, gemType, 1, 1)
+    return gemType
+  }
+
+  addPatronos(amount: number, _reason?: string): number {
+    if (!Number.isFinite(amount) || amount <= 0) return this.wallet.patronos
+    this.wallet.patronos += Math.floor(amount)
+    return this.wallet.patronos
+  }
+
+  spendPatronos(amount: number): boolean {
+    if (!Number.isFinite(amount) || amount <= 0) return false
+    const whole = Math.floor(amount)
+    if (this.wallet.patronos < whole) return false
+    this.wallet.patronos -= whole
+    return true
+  }
+
+  getCombatPowerBreakdown(): CombatPowerBreakdown {
+    return computeDetailedCombatPower(
+      this.wizard,
+      this.wizard.equippedWand,
+      this.spellMastery,
+      this.relicGear,
+      this.getAcademyRankIndex(),
+      this.wizard.wand,
+    )
+  }
+
+  getWandStats() {
+    return computeWandStats(this.wizard.wand)
+  }
+
+  refineWand(steps: 1 | 5) {
+    const previousPc = this.wizard.computedStats.combatPower
+    const res = refineWandLevels(this.wizard.wand, this.wallet, steps)
+    if (!res.ok) return res
+    this.syncWizardCombatPower(`Varinha Refinada Nv. ${res.newLevel}`, previousPc)
+    return res
+  }
+
+  awakenWand(usePatronos = false) {
+    const previousPc = this.wizard.computedStats.combatPower
+    const res = awakenWandTier(this.wizard.wand, this.wallet, usePatronos)
+    if (!res.ok) return res
+    const tierName = WAND_RARITY_TIER_META[res.newTier].shortLabel
+    this.syncWizardCombatPower(`Varinha Despertada: ${tierName} Nv. ${res.newLevel}`, previousPc)
+    return res
+  }
+
+  completeWandCeremony(answers: [number, number, number]) {
+    const previousPc = this.wizard.computedStats.combatPower
+    const res = applyWandCeremonyResult(this.wizard.wand, answers)
+    this.syncWizardCombatPower(`Cerimônia: ${WAND_WOOD_CATALOG[res.blueprint.woodId].name} & ${WAND_CORE_CATALOG[res.blueprint.coreId].name}`, previousPc)
+    return res
+  }
+
+  forgeWandBlueprint(woodId: WandWoodId, coreId: WandCoreId, currency: 'coins' | 'patronos') {
+    const previousPc = this.wizard.computedStats.combatPower
+    const res = forgeOrSelectWandBlueprint(this.wizard.wand, this.wallet, woodId, coreId, currency)
+    if (!res.ok) return res
+    const label = `${WAND_WOOD_CATALOG[woodId].name} & ${WAND_CORE_CATALOG[coreId].name}`
+    this.syncWizardCombatPower(res.unlockedNew ? `Varinha Forjada: ${label}` : `Varinha Equipada: ${label}`, previousPc)
+    return res
+  }
+
+  summonWandOfWandsChest(count: 1 | 5, rng?: () => number) {
+    const previousPc = this.wizard.computedStats.combatPower
+    const res = summonWandOfWandsAstralChest(
+      this.wizard.wand,
+      this.wallet,
+      this.relicGear.gemBag,
+      count,
+      rng ?? (() => this.nextLootRandom()),
+    )
+    if (res.ok && res.wonFullWand) {
+      this.syncWizardCombatPower('Relíquia Suprema: Varinha das Varinhas!', previousPc)
+      this.lastWandOfWandsCelebration = {
+        id: this.nextCelebrationId++,
+        timestampMs: Date.now(),
+        message: 'RELÍQUIA SUPREMA DESPERTADA — A Varinha das Varinhas reconheceu seu mestre!',
+      }
+    }
+    return res
+  }
+
+  forgeWandOfWandsRelic() {
+    const previousPc = this.wizard.computedStats.combatPower
+    const res = forgeWandOfWands(this.wizard.wand)
+    if (res.ok) {
+      this.syncWizardCombatPower('Relíquia Suprema: Varinha das Varinhas!', previousPc)
+      this.lastWandOfWandsCelebration = {
+        id: this.nextCelebrationId++,
+        timestampMs: Date.now(),
+        message: 'RELÍQUIA SUPREMA DESPERTADA — A Varinha das Varinhas reconheceu seu mestre!',
+      }
+    }
+    return res
+  }
+
+  toggleWandOfWandsEquipped() {
+    const previousPc = this.wizard.computedStats.combatPower
+    const res = toggleWandOfWandsEquip(this.wizard.wand)
+    if (res.ok) {
+      this.syncWizardCombatPower(
+        res.equipped ? 'Varinha das Varinhas Equipada' : 'Varinha Pessoal Equipada',
+        previousPc,
+      )
+    }
+    return res
+  }
+
+  syncWizardCombatPower(reason?: string, explicitPreviousPc?: number): CombatPowerBreakdown {
+    const previousPc = explicitPreviousPc ?? this.wizard.computedStats.combatPower
+    const bonuses = computeRelicAndGemBonuses(this.relicGear)
+    const wandStats = computeWandStats(this.wizard.wand)
+    const breakdown = this.getCombatPowerBreakdown()
+    recalculateWizardStats(this.wizard, {
+      relicBonuses: bonuses.attributes,
+      stabilityBonus: bonuses.stabilityBonus + wandStats.stabilityDelta,
+      cooldownReduction: bonuses.cooldownReduction,
+      combatPowerOverride: breakdown.totalPc,
+    })
+    if (reason && breakdown.totalPc > previousPc) {
+      this.lastPowerSurge = {
+        id: this.nextPowerSurgeId++,
+        previousPc,
+        newPc: breakdown.totalPc,
+        delta: breakdown.totalPc - previousPc,
+        reason,
+        timestampMs: Date.now(),
+      }
+    }
+    return breakdown
+  }
+
+  clearExpiredPowerSurge(nowMs = Date.now(), ttlMs = 4200): boolean {
+    if (!this.lastPowerSurge) return false
+    if (nowMs - this.lastPowerSurge.timestampMs > ttlMs) {
+      this.lastPowerSurge = null
+      return true
+    }
+    return false
+  }
+
+  replaceRelicGearState(nextState: RelicGearState): void {
+    const cloned = cloneRelicGearState(nextState)
+    this.relicGear.slots = cloned.slots
+    this.relicGear.equippedItems = cloned.equippedItems
+    this.relicGear.inventory = cloned.inventory
+    this.relicGear.gemBag = cloned.gemBag
+    this.syncWizardCombatPower()
+  }
+
+  unlockNextInventoryPage() {
+    return unlockNextInventoryPage(this.relicGear, this.wallet)
+  }
+
+  moveInventorySlot(fromIndex: number, toIndex: number) {
+    return moveInventorySlot(this.relicGear, fromIndex, toIndex)
+  }
+
+  equipFromInventorySlot(fromIndex: number, targetSlot?: RelicSlotId) {
+    const previousPc = this.wizard.computedStats.combatPower
+    const res = equipFromInventorySlot(this.relicGear, fromIndex, targetSlot)
+    if (!res.ok) return res
+    this.syncWizardCombatPower(`Equipado: ${res.equipped.name}`, previousPc)
+    return res
+  }
+
+  equipInventoryItem(itemUid: string) {
+    const previousPc = this.wizard.computedStats.combatPower
+    const res = equipInventoryItem(this.relicGear, itemUid)
+    if (!res.ok) return res
+    this.syncWizardCombatPower(`Equipado: ${res.equipped.name}`, previousPc)
+    return res
+  }
+
+  unequipToInventorySlot(slot: RelicSlotId, targetIndex?: number) {
+    const previousPc = this.wizard.computedStats.combatPower
+    const res = unequipSlotToInventory(this.relicGear, slot, targetIndex)
+    if (!res.ok) return res
+    this.syncWizardCombatPower(res.swappedEquipped ? `Equipado: ${res.swappedEquipped.name}` : undefined, previousPc)
+    return res
+  }
+
+  unequipSlotToInventory(slot: RelicSlotId, targetIndex?: number) {
+    return this.unequipToInventorySlot(slot, targetIndex)
+  }
+
+  enhanceEquippedItem(slot: RelicSlotId) {
+    const previousPc = this.wizard.computedStats.combatPower
+    const res = enhanceEquippedItem(this.relicGear, slot, this.wallet)
+    if (!res.ok) return res
+    this.syncWizardCombatPower(`${res.item.name} +${res.item.enhanceLevel}`, previousPc)
+    return res
+  }
+
+  dismantleInventoryItem(itemUid: string) {
+    return dismantleInventoryItem(this.relicGear, itemUid, this.wallet)
+  }
+
+  summonArcaneEquipment(currency: 'coins' | 'patronos') {
+    return summonArcaneEquipment(this.relicGear, this.wallet, currency, () => this.nextLootRandom())
+  }
+
+  upgradeRelicSlot(slotId: RelicSlotId): boolean {
+    const previousPc = this.wizard.computedStats.combatPower
+    const res = upgradeRelicSlotInState(this.relicGear, slotId, this.wallet)
+    if (!res.success) return false
+    const meta = RELIC_SLOT_CATALOG[slotId]
+    this.syncWizardCombatPower(`${meta.name} Nv. ${res.newLevel}`, previousPc)
+    return true
+  }
+
+  socketGem(slotId: RelicSlotId, type: GemType, tier: number): boolean {
+    const previousPc = this.wizard.computedStats.combatPower
+    const res = socketGemIntoSlot(this.relicGear, slotId, type, tier)
+    if (!res.success) return false
+    const gemName = GEM_CATALOG[type].name
+    this.syncWizardCombatPower(`${gemName} Nv. ${tier} Engastada`, previousPc)
+    return true
+  }
+
+  unsocketGem(slotId: RelicSlotId): boolean {
+    const res = unsocketGemFromSlot(this.relicGear, slotId)
+    if (!res.success) return false
+    this.syncWizardCombatPower()
+    return true
+  }
+
+  fuseGems(type: GemType, tier: number): boolean {
+    const res = fuseThreeGems(this.relicGear.gemBag, type, tier)
+    if (!res.success) return false
+    this.relicGear.gemBag = res.gemBag
+    return true
   }
 
   get comboTrialActive(): boolean {
@@ -716,7 +1491,7 @@ export class WorldManager implements WorldCombatContext {
     const part = this.wandInventory[i]
     this.wandInventory[i] = this.wizard.equippedWand[part.slot]
     this.wizard.equippedWand = { ...this.wizard.equippedWand, [part.slot]: part }
-    this.refreshWand()
+    this.refreshWand(`Peça Equipada: ${part.name}`)
     return true
   }
 
@@ -725,7 +1500,7 @@ export class WorldManager implements WorldCombatContext {
     const source = pieces.find(p => p.instanceId === sourceInstanceId)
     const target = pieces.find(p => p.instanceId === targetInstanceId)
     if (!source || !target || !executeRefineTransfer(source, target, this.wallet).success) return false
-    this.refreshWand()
+    this.refreshWand('Refino Transferido')
     return true
   }
 
@@ -735,18 +1510,18 @@ export class WorldManager implements WorldCombatContext {
 
   refineEquippedWandPart(slot: WandPartSlot): boolean {
     if (!refineWandPart(this.wizard.equippedWand[slot], this.wallet).success) return false
-    this.refreshWand()
+    this.refreshWand(`Varinha Refinada Nv. ${this.wizard.equippedWand[slot].level}`)
     return true
   }
 
   awakenEquippedWandPart(slot: WandPartSlot): boolean {
     if (!awakenWandPart(this.wizard.equippedWand[slot], this.wallet).success) return false
-    this.refreshWand()
+    this.refreshWand(`Despertar da Varinha ★${this.wizard.equippedWand[slot].awakeningTier}`)
     return true
   }
 
-  private refreshWand(): void {
-    recalculateWizardStats(this.wizard)
+  private refreshWand(reason?: string): void {
+    this.syncWizardCombatPower(reason)
     if (this.activeInteraction?.type === 'panel' && this.activeInteraction.panelKind === 'wand_bench') {
       this.activeInteraction = { ...this.activeInteraction }
     }
@@ -849,7 +1624,12 @@ export class WorldManager implements WorldCombatContext {
           this.recordQuestEvent({ type: 'secret_chest_opened' })
           this.wallet.coins += 150
           this.wallet.mysteriousShards += 1
-          this.activeInteraction = { type: 'chest_opened', title, rewardText: 'Você encontrou 150 moedas e 1 estilhaço misterioso.' }
+          const gemType = this.grantTier1Gem()
+          this.activeInteraction = {
+            type: 'chest_opened',
+            title,
+            rewardText: `Você encontrou 150 moedas, 1 estilhaço misterioso e 1 ${GEM_CATALOG[gemType].name} Nv. 1.`,
+          }
         }
         break
       case 'herbology_table': {
@@ -938,11 +1718,12 @@ export class WorldManager implements WorldCombatContext {
             this.claimedHouseWelcomeChest = true
             this.wallet.coins += 100
             this.wallet.runes += 2
+            const gemType = this.grantTier1Gem()
             this.combatEvents.push({ type: 'coins_earned', position: { ...this.wizard.position }, amount: 100 })
             this.activeInteraction = {
               type: 'chest_opened',
               title,
-              rewardText: 'Você abriu seu Baú Pessoal da Casa: +100 Moedas, +2 Runas, 100% de Vida/Magia restaurados e Bênção da Casa (+8% Moedas por 120s)!',
+              rewardText: `Você abriu seu Baú Pessoal da Casa: +100 Moedas, +2 Runas, 1 ${GEM_CATALOG[gemType].name} Nv. 1, 100% de Vida/Magia restaurados e Bênção da Casa (+8% Moedas por 120s)!`,
             }
           } else {
             this.activeInteraction = {
@@ -979,7 +1760,67 @@ export class WorldManager implements WorldCombatContext {
         }
         break
       }
+      case 'village_merchant': {
+        const shopId = prop.shopId ?? 'tres_caldeiroes'
+        const shop = VILLAGE_SHOPS[shopId]
+        this.recordExpandedQuestProgress({ type: 'bruma_shop_visited', roomId: this.room.id })
+        this.activeInteraction = {
+          type: 'panel',
+          panelKind: 'village_shop',
+          shopId,
+          title: shop.name,
+          description: shop.greeting,
+        }
+        break
+      }
+      case 'quest_clue': {
+        const match = findInteractiveQuestForProp(this.expandedQuests, prop.id, this.room.id)
+        if (match) {
+          const advanced = advanceInteractiveQuestStep(this.expandedQuests, match.def.id)
+          if (advanced.ok && advanced.modal) {
+            this.activeQuestChoiceModal = advanced.modal
+            return null
+          }
+        }
+        this.activeInteraction = {
+          type: 'dialogue',
+          title,
+          lines: ['Esta marca arcana já foi investigada ou pertence a outra etapa de uma missão interativa no seu Grimório [L].'],
+        }
+        break
+      }
+      case 'tavern_seat': {
+        if (this.isSitting && this.activeSeatId === prop.id) {
+          this.standUpFromSeat()
+        } else {
+          this.isSitting = true
+          this.activeSeatId = prop.id
+          this.wizard.position = {
+            x: prop.bounds.x + prop.bounds.width / 2,
+            y: prop.bounds.y + prop.bounds.height / 2,
+          }
+          this.wizard.velocity = { x: 0, y: 0 }
+          if (typeof prop.seatFacingAngle === 'number') {
+            this.wizard.facingAngle = prop.seatFacingAngle
+          }
+        }
+        return null
+      }
       case 'npc':
+        if (prop.id === 'bruma_mansion_shrine') {
+          this.recordExpandedQuestProgress({ type: 'mansion_gate_inspected', roomId: this.room.id })
+        }
+        if (prop.id === 'bruma_shop_cauldrons') {
+          this.wizard.hp = this.wizard.maxHp
+          this.wizard.magic = this.wizard.maxMagic
+          this.houseBlessingRemaining = Math.max(this.houseBlessingRemaining, 120)
+          this.studyFocusRemaining = Math.max(this.studyFocusRemaining, 90)
+        } else if (prop.id === 'bruma_shop_sweets') {
+          this.wizard.hp = this.wizard.maxHp
+          this.wizard.magic = this.wizard.maxMagic
+        }
+        this.activeInteraction = { type: 'dialogue', title, lines: prop.dialogueLines ?? ['Marcas de faíscas cobrem a armadura de treino.'] }
+        break
       case 'training_dummy':
         this.activeInteraction = { type: 'dialogue', title, lines: prop.dialogueLines ?? ['Marcas de faíscas cobrem a armadura de treino.'] }
         break
@@ -989,6 +1830,42 @@ export class WorldManager implements WorldCombatContext {
         return null
     }
     return this.activeInteraction
+  }
+
+  standUpFromSeat(): void {
+    this.isSitting = false
+    this.activeSeatId = null
+  }
+
+  buyFromVillageShop(shopId: VillageShopId, itemId: string, rng?: () => number) {
+    const res = purchaseVillageShopItem(
+      {
+        wizard: this.wizard,
+        wallet: this.wallet,
+        relicGear: this.relicGear,
+        activeVillageBuffs: this.activeVillageBuffs,
+        rareIngredients: this.rareIngredients,
+        highRiskContracts: this.highRiskContracts,
+      },
+      shopId,
+      itemId,
+      rng ?? (() => this.nextLootRandom()),
+    )
+    if (res.ok && res.surpriseEffect) {
+      this.lastSurpriseCandy = {
+        id: this.nextCandyEventId++,
+        effect: res.surpriseEffect,
+        timestampMs: Date.now(),
+      }
+    }
+    if (res.ok) {
+      if (!this.wizard.wardrobe.purchasedShopIds.includes(shopId)) {
+        this.wizard.wardrobe.purchasedShopIds.push(shopId)
+      }
+      this.syncWardrobeUnlocks()
+      this.syncWizardCombatPower()
+    }
+    return res
   }
 
   closeInteraction(): void {

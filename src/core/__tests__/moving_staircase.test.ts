@@ -15,7 +15,10 @@ import { WorldManager } from '../world/WorldManager'
 const dt = GAME_CONFIG.FIXED_DT
 
 describe('Escadaria Monumental Móvel (MovingStaircaseSystem)', () => {
-  it('avança pelo ciclo completo (18s + 2.5s + 1.5s) alterando configurationIndex, ângulos e conexões', () => {
+  it('avança pelo ciclo completo (16s + 2.5s + 1.6s) alterando configurationIndex, ângulos e conexões', () => {
+    expect(STAIR_CYCLE_INTERVAL_SEC).toBe(16.0)
+    expect(STAIR_WARNING_DURATION_SEC).toBe(2.5)
+    expect(STAIR_SHIFT_DURATION_SEC).toBe(1.6)
     const state = createInitialMovingStaircaseState()
     const wizard = createWizard(0, 0)
     const initialAngles = state.flights.map(f => f.currentAngleRad)

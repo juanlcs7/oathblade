@@ -1,22 +1,54 @@
 import type { Vector2D } from '../../shared/types'
 import type { RankedLadderState } from '../ai/RankedLadderSystem'
 import {
-  ACADEMY_HOUSE_IDS,
   createDefaultWizardAppearance,
-  type AcademyHouseId,
-  type HairColorId,
-  type HairStyleId,
-  type SkinToneId,
+  normalizeWizardAppearance,
   type WizardAppearance,
 } from '../character/HouseSystem'
 import { COMBO_TRIALS, type ComboTrialId } from '../combat/ComboTrialSystem'
 import type { UltimateId } from '../combat/UltimateSystem'
 import { SPELL_CATALOG, type SpellId } from '../combat/Spells'
 import { recalculateWizardStats } from '../entities/Wizard'
-import type { ResourceWallet } from '../inventory/ResourceTypes'
+import { DEFAULT_INITIAL_PATRONOS, type ResourceWallet } from '../inventory/ResourceTypes'
+import {
+  cloneRelicGearState,
+  createInitialRelicGearState,
+  EQUIPMENT_RARITIES,
+  GEM_TYPES,
+  MAX_ENHANCE_LEVEL,
+  MAX_GEM_TIER,
+  MAX_INVENTORY_PAGES,
+  MAX_RELIC_LEVEL,
+  normalizeInventorySlots,
+  parseGemBagKey,
+  RELIC_SLOT_IDS,
+  STARTER_EQUIPMENT_TEMPLATES,
+  TOTAL_INVENTORY_SLOTS,
+  createEquipmentInstance,
+  type EquipmentItemInstance,
+  type EquipmentRarity,
+  type GemType,
+  type RelicGearState,
+  type RelicSlotId,
+  type RelicSlotState,
+} from '../progression/RelicAndPowerSystem'
 import type { AttributeKey, AttributeValues, StatSourceBreakdown } from '../progression/StatsTypes'
+import {
+  cloneWandState,
+  createInitialWandState,
+  normalizeWandState,
+  type WandState,
+} from '../progression/WandSystem'
 import { SIDEQUEST_LIST } from '../quests/QuestCatalog'
 import { createInitialQuestLog } from '../quests/QuestSystem'
+import { normalizeExpandedQuestState, type ExpandedQuestState } from '../quests/QuestEngine'
+import { normalizeWardrobeState, type WardrobeState } from '../appearance/WardrobeSystem'
+import {
+  cloneTransmogState,
+  normalizeTransmogState,
+  syncTransmogFromRelicGear,
+  type TransmogState,
+} from '../appearance/TransmogSystem'
 import type { QuestId, QuestProgressState, QuestStatus } from '../quests/QuestTypes'
 import type { SecretTrialState } from '../quests/SecretTrialSystem'
 import {
@@ -43,7 +75,7 @@ import { CASTLE_ROOMS } from '../world/CastleRooms'
 import type { RoomId } from '../world/RoomTypes'
 import type { WorldManager } from '../world/WorldManager'
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 2
+export const CURRENT_SAVE_SCHEMA_VERSION = 3
 export const SAVE_SCHEMA_VERSION = CURRENT_SAVE_SCHEMA_VERSION
 
 export interface SaveSlotData {
@@ -52,17 +84,22 @@ export interface SaveSlotData {
   currentRoomId: RoomId
   wizardPosition: Vector2D
   appearance: WizardAppearance
+  wardrobe?: WardrobeState
+  transmog?: TransmogState
   claimedHouseWelcomeChest: boolean
   statSources: StatSourceBreakdown
   equippedSpells: [SpellId, SpellId, SpellId, SpellId]
   grimoire: GrimoireState
   equippedUltimate: UltimateId
   spellMastery: SpellMasteryMap
+  relicGear?: RelicGearState
+  wand?: WandState
   completedComboTrialIds: ComboTrialId[]
   equippedWand: EquippedWandState
   wandInventory: WandPartInstance[]
   wallet: ResourceWallet
   questLog: Record<QuestId, QuestProgressState>
+  expandedQuests?: ExpandedQuestState
   rankedLadder: RankedLadderState
   secretTrial: SecretTrialState
   bossStats: { firstKillCompleted: boolean; totalKills: number }
@@ -224,25 +261,12 @@ function parseWandPart(raw: unknown, expectedSlot?: WandPartSlot): WandPartInsta
   return part
 }
 
-const SKIN_TONES: readonly SkinToneId[] = ['fair', 'warm', 'olive', 'brown', 'deep']
-const HAIR_STYLES: readonly HairStyleId[] = ['short_messy', 'side_part', 'long_flowing', 'tied_bun']
-const HAIR_COLORS: readonly HairColorId[] = ['black', 'chestnut', 'auburn', 'blonde', 'silver']
 const VALID_COMBO_TRIAL_IDS = new Set<ComboTrialId>(COMBO_TRIALS.map(t => t.id))
 const ALL_SPELL_IDS = Object.keys(SPELL_CATALOG) as SpellId[]
 
 function sanitizeAppearance(raw: unknown): WizardAppearance {
-  const defaults = createDefaultWizardAppearance()
-  if (!isRecord(raw)) return defaults
-  const studentName = typeof raw.studentName === 'string' && raw.studentName.trim() ? raw.studentName.trim() : defaults.studentName
-  const skinToneId = typeof raw.skinToneId === 'string' && SKIN_TONES.includes(raw.skinToneId as SkinToneId)
-    ? (raw.skinToneId as SkinToneId) : defaults.skinToneId
-  const hairStyleId = typeof raw.hairStyleId === 'string' && HAIR_STYLES.includes(raw.hairStyleId as HairStyleId)
-    ? (raw.hairStyleId as HairStyleId) : defaults.hairStyleId
-  const hairColorId = typeof raw.hairColorId === 'string' && HAIR_COLORS.includes(raw.hairColorId as HairColorId)
-    ? (raw.hairColorId as HairColorId) : defaults.hairColorId
-  const houseId = typeof raw.houseId === 'string' && ACADEMY_HOUSE_IDS.includes(raw.houseId as AcademyHouseId)
-    ? (raw.houseId as AcademyHouseId) : defaults.houseId
-  return { studentName, skinToneId, hairStyleId, hairColorId, houseId }
+  if (!isRecord(raw)) return createDefaultWizardAppearance()
+  return normalizeWizardAppearance(raw as Partial<WizardAppearance>)
 }
 
 function isValidLoadoutTuple(raw: unknown): raw is SpellLoadoutTuple {
@@ -290,6 +314,131 @@ function sanitizeSpellMastery(raw: unknown): SpellMasteryMap {
   return mastery
 }
 
+function sanitizeEquipmentItem(raw: unknown): EquipmentItemInstance | null {
+  if (!isRecord(raw)) return null
+  if (typeof raw.uid !== 'string' || !raw.uid) return null
+  if (typeof raw.templateId !== 'string' || !raw.templateId) return null
+  if (typeof raw.name !== 'string' || !raw.name) return null
+  if (typeof raw.slot !== 'string' || !RELIC_SLOT_IDS.includes(raw.slot as RelicSlotId)) return null
+  if (typeof raw.rarity !== 'string' || !EQUIPMENT_RARITIES.includes(raw.rarity as EquipmentRarity)) return null
+  const enhanceLevel = isFiniteNumber(raw.enhanceLevel)
+    ? Math.max(0, Math.min(MAX_ENHANCE_LEVEL, Math.floor(raw.enhanceLevel)))
+    : 0
+  if (!isRecord(raw.baseStats)) return null
+  const attack = isFiniteNumber(raw.baseStats.attack) ? raw.baseStats.attack : 0
+  const maxHp = isFiniteNumber(raw.baseStats.maxHp) ? raw.baseStats.maxHp : 0
+  const maxMagic = isFiniteNumber(raw.baseStats.maxMagic) ? raw.baseStats.maxMagic : 0
+  const defense = isFiniteNumber(raw.baseStats.defense) ? raw.baseStats.defense : 0
+  const stability = isFiniteNumber(raw.baseStats.stability) ? raw.baseStats.stability : 0
+  let socketedGem: EquipmentItemInstance['socketedGem'] = null
+  if (isRecord(raw.socketedGem)) {
+    const type = raw.socketedGem.type
+    const tier = raw.socketedGem.tier
+    if (
+      typeof type === 'string' &&
+      GEM_TYPES.includes(type as GemType) &&
+      isFiniteNumber(tier) &&
+      tier >= 1 &&
+      tier <= MAX_GEM_TIER
+    ) {
+      socketedGem = { type: type as GemType, tier: Math.floor(tier) }
+    }
+  }
+  return {
+    uid: raw.uid,
+    templateId: raw.templateId,
+    name: raw.name,
+    slot: raw.slot as RelicSlotId,
+    rarity: raw.rarity as EquipmentRarity,
+    enhanceLevel,
+    baseStats: { attack, maxHp, maxMagic, defense, stability },
+    socketedGem,
+  }
+}
+
+function sanitizeRelicGear(raw: unknown): RelicGearState {
+  const defaults = createInitialRelicGearState()
+  if (!isRecord(raw)) return defaults
+  const rawSlots = isRecord(raw.slots) ? raw.slots : null
+  const slots = { ...defaults.slots } as Record<RelicSlotId, RelicSlotState>
+  for (const id of RELIC_SLOT_IDS) {
+    const entry = rawSlots && isRecord(rawSlots[id]) ? rawSlots[id] : null
+    if (!entry) continue
+    const level = isFiniteNumber(entry.level)
+      ? Math.max(1, Math.min(MAX_RELIC_LEVEL, Math.floor(entry.level)))
+      : 1
+    let socketedGem: RelicSlotState['socketedGem'] = null
+    if (isRecord(entry.socketedGem)) {
+      const type = entry.socketedGem.type
+      const tier = entry.socketedGem.tier
+      if (
+        typeof type === 'string' &&
+        GEM_TYPES.includes(type as GemType) &&
+        isFiniteNumber(tier) &&
+        tier >= 1 &&
+        tier <= MAX_GEM_TIER
+      ) {
+        socketedGem = { type: type as GemType, tier: Math.floor(tier) }
+      }
+    }
+    slots[id] = { slotId: id, level, socketedGem }
+  }
+
+  const equippedItems = {} as Record<RelicSlotId, EquipmentItemInstance | null>
+  const rawEquipped = isRecord(raw.equippedItems) ? raw.equippedItems : null
+  for (const id of RELIC_SLOT_IDS) {
+    if (rawEquipped && id in rawEquipped) {
+      equippedItems[id] = rawEquipped[id] === null ? null : sanitizeEquipmentItem(rawEquipped[id])
+    } else {
+      // Migração de save anterior: cria equipamento inicial preservando nível e gema do slot
+      equippedItems[id] = createEquipmentInstance(
+        STARTER_EQUIPMENT_TEMPLATES[id],
+        `eq_migrated_${id}`,
+        Math.max(0, slots[id].level - 1),
+        slots[id].socketedGem,
+      )
+    }
+  }
+
+  let inventory = defaults.inventory
+  if (isRecord(raw.inventory)) {
+    const unlockedPages = isFiniteNumber(raw.inventory.unlockedPages)
+      ? Math.max(1, Math.min(MAX_INVENTORY_PAGES, Math.floor(raw.inventory.unlockedPages)))
+      : 1
+    let parsedSlots: (EquipmentItemInstance | null)[] | undefined
+    if (Array.isArray(raw.inventory.slots)) {
+      parsedSlots = raw.inventory.slots.slice(0, TOTAL_INVENTORY_SLOTS).map(entry =>
+        entry === null ? null : sanitizeEquipmentItem(entry),
+      )
+    }
+    const fallbackItems: EquipmentItemInstance[] = []
+    if (!parsedSlots && Array.isArray(raw.inventory.items)) {
+      for (const entry of raw.inventory.items) {
+        const parsedItem = sanitizeEquipmentItem(entry)
+        if (parsedItem) fallbackItems.push(parsedItem)
+      }
+    }
+    const normalizedSlots = normalizeInventorySlots(parsedSlots, fallbackItems)
+    const items = normalizedSlots.filter((entry): entry is EquipmentItemInstance => entry !== null)
+    const nextItemUid = isFiniteNumber(raw.inventory.nextItemUid) && raw.inventory.nextItemUid >= 1
+      ? Math.floor(raw.inventory.nextItemUid)
+      : Math.max(10, items.length + 10)
+    inventory = { unlockedPages, slots: normalizedSlots, items, nextItemUid }
+  }
+
+  const gemBag: Record<string, number> = {}
+  if (isRecord(raw.gemBag)) {
+    for (const [key, count] of Object.entries(raw.gemBag)) {
+      if (parseGemBagKey(key) && isFiniteNumber(count) && count > 0) {
+        gemBag[key] = Math.floor(count)
+      }
+    }
+  } else {
+    Object.assign(gemBag, defaults.gemBag)
+  }
+  return { slots, equippedItems, inventory, gemBag }
+}
+
 function sanitizeCompletedComboTrials(raw: unknown): ComboTrialId[] {
   if (!Array.isArray(raw)) return []
   const result: ComboTrialId[] = []
@@ -309,6 +458,8 @@ export function serializeWorldToSaveData(world: WorldManager, nowIso: string): S
     currentRoomId: world.currentRoomId,
     wizardPosition: { x: world.wizard.position.x, y: world.wizard.position.y },
     appearance: { ...world.wizard.appearance },
+    wardrobe: normalizeWardrobeState(world.wizard.wardrobe, world.wizard.appearance),
+    transmog: cloneTransmogState(world.wizard.transmog),
     claimedHouseWelcomeChest: world.claimedHouseWelcomeChest,
     statSources: cloneStatSources(world.wizard.statSources),
     equippedSpells: [...world.wizard.equippedSpells],
@@ -321,11 +472,14 @@ export function serializeWorldToSaveData(world: WorldManager, nowIso: string): S
     },
     equippedUltimate: world.wizard.equippedUltimate,
     spellMastery: { ...world.spellMastery },
+    relicGear: cloneRelicGearState(world.relicGear),
+    wand: cloneWandState(world.wizard.wand),
     completedComboTrialIds: [...world.comboTrials.completedTrialIds],
     equippedWand: cloneEquippedWand(world.wizard.equippedWand),
     wandInventory: world.wandInventory.map(cloneWandPart),
     wallet: { ...world.wallet },
     questLog: cloneQuestLog(world.questLog),
+    expandedQuests: normalizeExpandedQuestState(world.expandedQuests),
     rankedLadder: cloneRankedLadder(world.rankedLadder),
     secretTrial: { ...world.secretTrial },
     bossStats: {
@@ -359,7 +513,7 @@ export function parseAndMigrateSaveData(
   if (!isRecord(parsed)) {
     return { ok: false, error: 'Estrutura do save inválida.' }
   }
-  if (parsed.schemaVersion !== 1 && parsed.schemaVersion !== SAVE_SCHEMA_VERSION) {
+  if (parsed.schemaVersion !== 1 && parsed.schemaVersion !== 2 && parsed.schemaVersion !== SAVE_SCHEMA_VERSION) {
     return {
       ok: false,
       error: `Versão de save não suportada (${String(parsed.schemaVersion ?? 'desconhecida')}).`,
@@ -409,6 +563,10 @@ export function parseAndMigrateSaveData(
     }
     wallet[key] = parsed.wallet[key]
   }
+  wallet.patronos =
+    isFiniteNumber(parsed.wallet.patronos) && parsed.wallet.patronos >= 0
+      ? Math.floor(parsed.wallet.patronos)
+      : DEFAULT_INITIAL_PATRONOS
   if (
     !Array.isArray(parsed.equippedSpells) ||
     parsed.equippedSpells.length !== 4 ||
@@ -501,8 +659,20 @@ export function parseAndMigrateSaveData(
       }
     : sanitizeGrimoire(parsed.grimoire, equippedSpellsTuple)
   const spellMastery = isV1 ? createInitialSpellMasteryMap() : sanitizeSpellMastery(parsed.spellMastery)
+  const relicGear = isV1 || parsed.relicGear === undefined ? createInitialRelicGearState() : sanitizeRelicGear(parsed.relicGear)
+  const wand = isV1 || parsed.wand === undefined ? createInitialWandState() : normalizeWandState(parsed.wand as Partial<WandState>)
   const completedComboTrialIds = isV1 ? [] : sanitizeCompletedComboTrials(parsed.completedComboTrialIds)
   const activeEquippedSpells = [...grimoire.decks[grimoire.activeDeckId]] as SpellLoadoutTuple
+
+  const normalizedWardrobe = normalizeWardrobeState(
+    parsed.wardrobe as Partial<WardrobeState> | undefined,
+    appearance,
+  )
+  const normalizedTransmog = normalizeTransmogState(
+    parsed.transmog as Partial<TransmogState> | undefined,
+    normalizedWardrobe,
+  )
+  syncTransmogFromRelicGear(normalizedTransmog, relicGear)
 
   return {
     ok: true,
@@ -512,17 +682,22 @@ export function parseAndMigrateSaveData(
       currentRoomId: parsed.currentRoomId,
       wizardPosition: { x: parsed.wizardPosition.x, y: parsed.wizardPosition.y },
       appearance,
+      wardrobe: normalizedWardrobe,
+      transmog: normalizedTransmog,
       claimedHouseWelcomeChest,
       statSources: { trainingLevels, wandBonuses, questBonuses },
       equippedSpells: activeEquippedSpells,
       grimoire,
       equippedUltimate,
       spellMastery,
+      relicGear,
+      wand,
       completedComboTrialIds,
       equippedWand: { wood, core, grip, tip },
       wandInventory,
       wallet,
       questLog,
+      expandedQuests: normalizeExpandedQuestState(parsed.expandedQuests as Partial<ExpandedQuestState> | undefined),
       rankedLadder: {
         highestUnlockedRank: Math.max(1, Math.min(6, Math.floor(parsed.rankedLadder.highestUnlockedRank))),
         defeatedRanks,
@@ -570,6 +745,7 @@ export function hydrateWorldFromSaveData(world: WorldManager, saveData: SaveSlot
   world.comboTrials.elapsedSec = 0
   world.comboTrials.completedTrialIds = [...saveData.completedComboTrialIds]
   wizard.equippedWand = cloneEquippedWand(saveData.equippedWand)
+  wizard.wand = normalizeWandState(saveData.wand)
   world.wandInventory.splice(0, world.wandInventory.length, ...saveData.wandInventory.map(cloneWandPart))
   Object.assign(world.wallet, saveData.wallet)
 
@@ -579,6 +755,11 @@ export function hydrateWorldFromSaveData(world: WorldManager, saveData: SaveSlot
       ? { questId: quest.id, currentCount: savedQuest.currentCount, status: savedQuest.status }
       : { questId: quest.id, currentCount: 0, status: 'in_progress' }
   }
+  world.expandedQuests = normalizeExpandedQuestState(saveData.expandedQuests)
+  world.activeQuestChoiceModal = null
+  wizard.wardrobe = normalizeWardrobeState(saveData.wardrobe, saveData.appearance)
+  wizard.transmog = normalizeTransmogState(saveData.transmog, wizard.wardrobe)
+  world.syncWardrobeUnlocks()
 
   world.rankedLadder.highestUnlockedRank = saveData.rankedLadder.highestUnlockedRank
   world.rankedLadder.defeatedRanks = { ...saveData.rankedLadder.defeatedRanks }
@@ -593,6 +774,7 @@ export function hydrateWorldFromSaveData(world: WorldManager, saveData: SaveSlot
   world.secretTrial.rewardClaimed = saveData.secretTrial.rewardClaimed
 
   recalculateWizardStats(wizard)
+  world.replaceRelicGearState(saveData.relicGear ?? createInitialRelicGearState())
   wizard.hp = wizard.maxHp
   wizard.magic = wizard.maxMagic
   wizard.stability = wizard.maxStability

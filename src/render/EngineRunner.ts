@@ -1,11 +1,14 @@
 import { gameAudio, type ProceduralAudioEngine } from '../audio/ProceduralAudioEngine'
-import type { Camera2D } from '../core/engine/Camera2D'
+import { clampCameraToRoom, type Camera2D } from '../core/engine/Camera2D'
 import { BossRenderer } from './BossRenderer'
 import { SimulationClock } from '../core/engine/SimulationClock'
 import type { WorldManager } from '../core/world/WorldManager'
 import type { InteractionPayload, InteractiveProp, RoomId } from '../core/world/RoomTypes'
 import type { Size, Vector2D } from '../shared/types'
 import { renderRoom } from './RoomRenderer'
+import { computeViewportBounds, isRectVisible } from './optimization/ViewportCuller'
+import { getTavern1fTables, renderBrumaAltaOverlay } from './village/BrumaAltaAtlas'
+import { renderTavernBarAndMerchant, renderTavernTable25D } from './village/TavernFurnitureAtlas'
 import type { PlayerInputFrame } from '../core/input/InputState'
 import { drawRival } from './RivalRenderer'
 import { drawWizard } from './WizardRenderer'
@@ -16,8 +19,8 @@ import {
   renderDynamicLighting,
   renderScreenVignette,
 } from './atmosphere/DynamicLightingRenderer'
-import { renderExteriorBackdrop } from './atmosphere/ExteriorBackdropRenderer'
 import { getRoomVisualTheme } from './tiles/RoomThemeConfig'
+import { CASTLE_ROOMS } from '../core/world/CastleRooms'
 import type { DayNightSnapshot } from '../core/world/DayNightCycleSystem'
 import {
   createAmbientStudentsForRoom,
@@ -32,7 +35,8 @@ import {
   renderFloorLightBeams,
   renderWallArchitecturalDetails,
 } from './castle/CastleLifeRenderer'
-import type { AcademyHouseId } from '../core/character/HouseSystem'
+import type { AcademyHouseId, WizardAppearance } from '../core/character/HouseSystem'
+import type { CombatPowerBreakdown, PowerSurgeEvent } from '../core/progression/RelicAndPowerSystem'
 import { ProjectileRenderer } from './ProjectileRenderer'
 import { CombatFeedbackManager } from './CombatFeedbackManager'
 import type { WizardState } from '../core/entities/Wizard'
@@ -102,17 +106,28 @@ export interface LocationInfo extends ResourceWallet {
   rankedVictory: WorldManager['rankedLadder']['lastVictorySummary']
   readyQuestCount: number
   combatPower: number
+  powerBreakdown: CombatPowerBreakdown
+  lastPowerSurge: PowerSurgeEvent | null
+  lastWandOfWandsCelebration: WorldManager['lastWandOfWandsCelebration']
+  appearance: WizardAppearance
   currentRoomId: RoomId
   discoveredRooms: RoomId[]
   hasActiveEncounter: boolean
   roomName: string
   roomZoneLabel: string
+  subRegionName: string | null
+  subRegionSubtitle: string | null
+  isSitting: boolean
+  lastSurpriseCandy: WorldManager['lastSurpriseCandy']
   houseId: AcademyHouseId
   studentName: string
   nearby: InteractiveProp | null
   interaction: InteractionPayload | null
   secretWallUnlocked: boolean
   secretChestOpened: boolean
+  trackedDestinationRoomId: RoomId | null
+  trackedDestinationName: string | null
+  trackedNextHopName: string | null
 }
 
 export type ConsumeTickInput = (camera: Camera2D, position: Vector2D) => PlayerInputFrame
@@ -169,12 +184,14 @@ export class EngineRunner {
     this.camera.setViewport(viewport)
     this.camera.position = { ...this.world.wizard.position }
     this.camera.target = this.world.wizard.position
+    this.camera.setRoomBounds(this.world.currentRoom.size, true)
+    this.previousCameraPosition = { ...this.camera.position }
     this.previousZoom = this.camera.zoom
     this.currentRoomId = world.currentRoomId
     this.lastCameraSnapVersion = world.cameraSnapVersion
     this.wizardAnimSnapshot = this.wizardAnimator.update(world.wizard, false, 0)
     this.ambientParticles.resetForRoom(this.world.currentRoomId, this.getCurrentRoomBounds())
-    this.ambientStudents = createAmbientStudentsForRoom(this.world.currentRoom)
+    this.ambientStudents = createAmbientStudentsForRoom(this.world.currentRoom, this.world.movingStaircase)
     this.roomDecor = resolveRoomArchitecturalDecor(this.world.currentRoom)
   }
 
@@ -185,6 +202,8 @@ export class EngineRunner {
 
   setViewport(viewport: Size): void {
     this.camera.setViewport(viewport)
+    this.previousCameraPosition = { ...this.camera.position }
+    this.previousZoom = this.camera.zoom
   }
 
   start(): void {
@@ -298,6 +317,9 @@ export class EngineRunner {
       rankedVictory: this.world.rankedLadder.lastVictorySummary,
       readyQuestCount: this.world.readyQuestCount,
       combatPower: this.world.wizard.computedStats.combatPower,
+      powerBreakdown: this.world.getCombatPowerBreakdown(),
+      lastPowerSurge: this.world.lastPowerSurge ? { ...this.world.lastPowerSurge } : null,
+      appearance: { ...this.world.wizard.appearance },
       currentRoomId: this.world.currentRoomId,
       discoveredRooms: [...this.world.discoveredRooms],
       hasActiveEncounter: this.world.hasActiveEncounter,
@@ -323,12 +345,25 @@ export class EngineRunner {
         specialCharge: this.world.wizard.specialCharge, maxStability: this.world.wizard.maxStability,
         guardBroken: isGuardBroken(this.world.wizard),
         dashCooldownRemaining: Math.ceil(this.world.wizard.dashCooldownRemaining * 10) / 10 },
-      roomName: this.world.currentRoom.name,
-      roomZoneLabel: this.world.currentRoom.zoneLabel,
+      roomName: this.world.currentSubRegion?.name ?? this.world.currentRoom.name,
+      roomZoneLabel: this.world.currentSubRegion?.subtitle ?? this.world.currentRoom.zoneLabel,
+      subRegionName: this.world.currentSubRegion?.name ?? null,
+      subRegionSubtitle: this.world.currentSubRegion?.subtitle ?? null,
+      isSitting: this.world.isSitting,
+      lastSurpriseCandy: this.world.lastSurpriseCandy,
       houseId: this.world.wizard.appearance.houseId,
       studentName: this.world.wizard.appearance.studentName,
       nearby: this.nearby, interaction: this.world.activeInteraction,
       secretWallUnlocked: this.world.secretWallUnlocked, secretChestOpened: this.world.secretChestOpened,
+      lastWandOfWandsCelebration: this.world.lastWandOfWandsCelebration,
+      trackedDestinationRoomId: this.world.trackedDestinationRoomId,
+      trackedDestinationName: this.world.trackedDestinationRoomId
+        ? CASTLE_ROOMS[this.world.trackedDestinationRoomId].name
+        : null,
+      trackedNextHopName: (() => {
+        const route = this.world.getTrackedNavigationRoute()
+        return route?.nextHopRoomId ? CASTLE_ROOMS[route.nextHopRoomId].name : null
+      })(),
       ...this.world.wallet,
     }
     this.onLocation(this.published)
@@ -344,14 +379,16 @@ export class EngineRunner {
       this.feedback.clear()
       this.currentRoomId = this.world.currentRoomId
       this.ambientParticles.resetForRoom(this.currentRoomId, this.getCurrentRoomBounds())
-      this.ambientStudents = createAmbientStudentsForRoom(this.world.currentRoom)
+      this.ambientStudents = createAmbientStudentsForRoom(this.world.currentRoom, this.world.movingStaircase)
       this.roomDecor = resolveRoomArchitecturalDecor(this.world.currentRoom)
       this.roomFadeAlpha = 0.75
     }
     this.camera.position = { ...wizard.position }
     this.camera.target = wizard.position
+    this.camera.setRoomBounds(this.world.currentRoom.size, true)
     this.previousWizardPosition = { ...wizard.position }
-    this.previousCameraPosition = { ...wizard.position }
+    this.previousCameraPosition = { ...this.camera.position }
+    this.previousZoom = this.camera.zoom
     this.lastCameraSnapVersion = this.world.cameraSnapVersion
     return true
   }
@@ -452,6 +489,7 @@ export class EngineRunner {
       || this.published?.coins !== this.world.wallet.coins || this.published.mysteriousShards !== this.world.wallet.mysteriousShards
       || this.published.refineMaterials !== this.world.wallet.refineMaterials || this.published.bossFragments !== this.world.wallet.bossFragments
       || this.published.rarePieceShards !== this.world.wallet.rarePieceShards || this.published.epicPieceShards !== this.world.wallet.epicPieceShards
+      || this.published.patronos !== this.world.wallet.patronos
       || this.published.duelingMode !== this.world.duelingMode || this.published.duelFinished !== (!!this.world.rival && (this.world.rival.hp <= 0 || wizard.hp <= 0))
       || this.published.secretTrial.status !== this.world.secretTrial.status
       || this.published.secretTrial.attempts !== this.world.secretTrial.attempts
@@ -467,6 +505,10 @@ export class EngineRunner {
       || this.published.rankedVictory !== this.world.rankedLadder.lastVictorySummary
       || this.published.readyQuestCount !== this.world.readyQuestCount
       || this.published.combatPower !== wizard.computedStats.combatPower
+      || (this.published.lastPowerSurge?.id ?? null) !== (this.world.lastPowerSurge?.id ?? null)
+      || this.published.appearance.skinToneId !== wizard.appearance.skinToneId
+      || this.published.appearance.hairStyleId !== wizard.appearance.hairStyleId
+      || this.published.appearance.hairColorId !== wizard.appearance.hairColorId
       || this.published.currentRoomId !== this.world.currentRoomId
       || this.published.houseId !== wizard.appearance.houseId
       || this.published.studentName !== wizard.appearance.studentName
@@ -502,12 +544,27 @@ export class EngineRunner {
       this.publishLocation()
     }
     const alpha = this.clock.advance(simulationDelta, this.tick)
-    if (this.syncExternalSnap() || this.published?.combatPower !== this.world.wizard.computedStats.combatPower) {
+    if (
+      this.syncExternalSnap() ||
+      this.published?.combatPower !== this.world.wizard.computedStats.combatPower ||
+      (this.published?.lastPowerSurge?.id ?? null) !== (this.world.lastPowerSurge?.id ?? null) ||
+      (this.published?.lastWandOfWandsCelebration?.id ?? null) !== (this.world.lastWandOfWandsCelebration?.id ?? null) ||
+      (this.published?.subRegionName ?? null) !== (this.world.currentSubRegion?.name ?? null) ||
+      (this.published?.isSitting ?? false) !== this.world.isSitting ||
+      (this.published?.lastSurpriseCandy?.id ?? null) !== (this.world.lastSurpriseCandy?.id ?? null) ||
+      (this.published?.trackedDestinationRoomId ?? null) !== this.world.trackedDestinationRoomId
+    ) {
       this.nearby = this.world.getNearbyInteractable()
       this.publishLocation()
     }
     const zoom = interpolate(this.previousZoom, this.camera.zoom, alpha)
-    const cameraPosition = interpolatePoint(this.previousCameraPosition, this.camera.position, alpha)
+    const rawCameraPosition = interpolatePoint(this.previousCameraPosition, this.camera.position, alpha)
+    const cameraPosition = clampCameraToRoom(
+      rawCameraPosition,
+      this.camera.viewport,
+      zoom,
+      this.world.currentRoom.size,
+    )
     const { wizard } = this.world
     const wizardPosition = interpolatePoint(this.previousWizardPosition, wizard.position, alpha)
     const { ctx } = this
@@ -516,7 +573,7 @@ export class EngineRunner {
     const activeBoss = this.world.currentRoomId === 'boss_sanctum' ? this.world.boss : null
     const particleIntensity = activeBoss && activeBoss.hp > 0 && activeBoss.enraged ? 1.65 : 1
     this.ambientParticles.update(delta, this.getCurrentRoomBounds(), particleIntensity)
-    updateAmbientStudents(this.ambientStudents, delta, this.world.currentRoom)
+    updateAmbientStudents(this.ambientStudents, delta, this.world.currentRoom, this.world.movingStaircase)
     if (this.roomFadeAlpha > 0) {
       this.roomFadeAlpha = Math.max(0, this.roomFadeAlpha - (delta * 0.75) / 0.22)
     }
@@ -525,37 +582,103 @@ export class EngineRunner {
     const theme = getRoomVisualTheme(this.world.currentRoomId)
 
     ctx.save()
-    renderExteriorBackdrop(
-      ctx,
-      this.camera.viewport,
-      cameraPosition,
-      theme.enclosureKind,
-      dayNight,
-      timeSec,
-      this.world.currentRoomId,
-    )
+    ctx.imageSmoothingEnabled = false
+    ctx.fillStyle = '#0b0e17'
+    ctx.fillRect(0, 0, width, height)
     const events = this.world.consumeCombatEvents()
     for (const event of events) {
       this.audio.playCombatEvent(event)
     }
     this.feedback.update(events, timestamp, delta)
     this.feedback.shake(ctx)
-    ctx.translate(width / 2, height / 2)
+    ctx.translate(Math.round(width / 2), Math.round(height / 2))
     ctx.scale(zoom, zoom)
-    ctx.translate(-cameraPosition.x, -cameraPosition.y)
+    ctx.translate(-Math.round(cameraPosition.x), -Math.round(cameraPosition.y))
     renderRoom(ctx, this.world.currentRoom, zoom, this.nearby, this.world, {
       cameraPosition,
       viewport: this.camera.viewport,
       timeSec,
       dayNight,
       wizardPosition,
+      trackedNextPortalId: this.world.getTrackedNavigationRoute()?.nextPortal?.id ?? null,
     })
     renderFloorLightBeams(ctx, this.roomDecor, timeSec)
     renderWallArchitecturalDetails(ctx, this.roomDecor, timeSec)
-    renderAmbientStudents(ctx, this.ambientStudents, timeSec)
-    this.bossRenderer.draw(ctx, activeBoss, events, timestamp)
-    if (this.world.rival && this.world.currentRoomId === this.world.rival.roomId) drawRival(ctx, this.world.rival, timestamp)
-    drawWizard(ctx, { ...wizard, position: wizardPosition }, timestamp, this.wizardAnimSnapshot)
+    if (this.world.currentRoomId === 'bruma_alta_valley') {
+      const vpBounds = computeViewportBounds(cameraPosition, this.camera.viewport, zoom, 32)
+      // CAMADA 4 — Y-Sorting Dinâmico (Jogador, NPCs ambientais, Estalajadeira Clara + Balcão e Mesas da Taverna)
+      const ySorted: Array<{ sortY: number; draw: () => void }> = []
+      for (const student of this.ambientStudents) {
+        ySorted.push({
+          sortY: student.y,
+          draw: () => renderAmbientStudents(ctx, [student], timeSec),
+        })
+      }
+      const claraProp = this.world.currentRoom.props.find(p => p.id === 'bruma_shop_cauldrons')
+      if (claraProp && isRectVisible(vpBounds, claraProp.bounds.x - 32, claraProp.bounds.y - 16, claraProp.bounds.width + 48, claraProp.bounds.height + 32, 32)) {
+        const isNearClara = this.nearby === claraProp
+        ySorted.push({
+          sortY: claraProp.bounds.y + claraProp.bounds.height - 6,
+          draw: () => {
+            if (isNearClara) {
+              const { x, y, width: bw, height: bh } = claraProp.bounds
+              const cx = x + bw / 2
+              const cy = y + bh / 2
+              ctx.save()
+              const ring = ctx.createRadialGradient(cx, cy + bh * 0.25, 4, cx, cy + bh * 0.25, Math.max(bw, bh) * 0.72)
+              ring.addColorStop(0, 'rgba(253, 224, 71, 0.28)')
+              ring.addColorStop(1, 'rgba(253, 224, 71, 0)')
+              ctx.fillStyle = ring
+              ctx.beginPath()
+              ctx.ellipse(cx, cy + bh * 0.25, bw * 0.72, bh * 0.52, 0, 0, Math.PI * 2)
+              ctx.fill()
+              ctx.restore()
+            }
+            renderTavernBarAndMerchant(ctx, claraProp.bounds, timeSec)
+          },
+        })
+      }
+      for (const tb of getTavern1fTables()) {
+        if (!isRectVisible(vpBounds, tb.x, tb.y, tb.w, tb.h, 32)) continue
+        ySorted.push({
+          sortY: tb.y + tb.h - 10,
+          draw: () => renderTavernTable25D(ctx, tb.x, tb.y, tb.w, tb.h, tb.variant, timeSec),
+        })
+      }
+      const inCombatStance = this.world.rival !== null
+      ySorted.push({
+        sortY: wizardPosition.y,
+        draw: () =>
+          drawWizard(
+            ctx,
+            { ...wizard, position: wizardPosition },
+            timestamp,
+            this.wizardAnimSnapshot,
+            this.world.isSitting,
+            inCombatStance,
+          ),
+      })
+      ySorted.sort((a, b) => a.sortY - b.sortY)
+      for (const entry of ySorted) entry.draw()
+      // OVERLAY SUPERIOR — Postes, Placas, Telhados (Roof-Fade) e Neve exclusivamente externa
+      renderBrumaAltaOverlay(ctx, vpBounds, this.world.activeBuildingIds, timeSec)
+    } else {
+      renderAmbientStudents(ctx, this.ambientStudents, timeSec)
+      this.bossRenderer.draw(ctx, activeBoss, events, timestamp)
+      if (this.world.rival && this.world.currentRoomId === this.world.rival.roomId) drawRival(ctx, this.world.rival, timestamp)
+      const inCombatStance =
+        this.world.currentRoomId === 'dueling_club' ||
+        this.world.currentRoomId === 'boss_sanctum' ||
+        this.world.rival !== null
+      drawWizard(
+        ctx,
+        { ...wizard, position: wizardPosition },
+        timestamp,
+        this.wizardAnimSnapshot,
+        this.world.isSitting,
+        inCombatStance,
+      )
+    }
     renderFloatingCandles(ctx, this.roomDecor, timeSec)
     this.sparks.draw(ctx, this.world.projectiles, events, timestamp, this.world.beamClash, wizard, this.world.pendingMeteorStrikes)
 
@@ -585,6 +708,7 @@ export class EngineRunner {
       secretWallUnlocked: this.world.secretWallUnlocked,
       decor: this.roomDecor,
       artificialLightBoost: dayNight.artificialLightBoost,
+      movingStaircase: this.world.movingStaircase,
     })
     renderDynamicLighting(ctx, lights)
 

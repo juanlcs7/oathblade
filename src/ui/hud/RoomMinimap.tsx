@@ -12,8 +12,8 @@ export function RoomMinimap({
   roomName: string
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const width = compact ? 96 : 124
-  const height = compact ? 72 : 92
+  const width = compact ? 156 : 212
+  const height = compact ? 86 : 108
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -21,14 +21,14 @@ export function RoomMinimap({
     if (!canvas || !ctx) return
 
     let frameId = 0
-    const draw = () => {
+    const draw = (timestamp: number) => {
       const dpr = window.devicePixelRatio || 1
       const targetWidth = Math.round(width * dpr)
       const targetHeight = Math.round(height * dpr)
       if (canvas.width !== targetWidth) canvas.width = targetWidth
       if (canvas.height !== targetHeight) canvas.height = targetHeight
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      renderRoomMinimap(ctx, world, { width, height })
+      renderRoomMinimap(ctx, world, { width, height }, timestamp / 1000)
       frameId = requestAnimationFrame(draw)
     }
 

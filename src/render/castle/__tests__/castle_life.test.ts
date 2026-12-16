@@ -47,7 +47,7 @@ describe('CastleLifeSystem — Vida Arquitetônica e Estudantes Ambiente (Dia 41
 
   it('resolveRoomArchitecturalDecor retorna velas flutuantes, retratos animados e tochas nas salas certas', () => {
     const greatHallDecor = resolveRoomArchitecturalDecor(CASTLE_ROOMS.great_hall)
-    expect(greatHallDecor.floatingCandles).toHaveLength(16)
+    expect(greatHallDecor.floatingCandles).toHaveLength(24)
     expect(greatHallDecor.stainedGlassBeams.length).toBeGreaterThan(0)
 
     const staircaseDecor = resolveRoomArchitecturalDecor(CASTLE_ROOMS.grand_staircase)

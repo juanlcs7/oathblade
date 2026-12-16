@@ -21,7 +21,12 @@ describe('Os 4 Dormitórios das Casas & Mapa por Andares (Dia 40)', () => {
       houseId: 'ignisval',
     })
 
-    // Viagem rápida direta para o dormitório da própria Casa
+    // Viagem rápida direta para o dormitório da própria Casa a partir da Lareira Arcana
+    const courtyardHearth = CASTLE_ROOMS.central_courtyard.props.find(p => p.kind === 'fast_travel_hearth')!
+    world.wizard.position = {
+      x: courtyardHearth.bounds.x + courtyardHearth.bounds.width / 2,
+      y: courtyardHearth.bounds.y + courtyardHearth.bounds.height + 16,
+    }
     expect(world.fastTravelToRoom('dormitory_ignisval')).toBe(true)
     expect(world.currentRoomId).toBe('dormitory_ignisval')
     expect(world.currentRoom.floorId).toBe('second_floor')

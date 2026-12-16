@@ -152,6 +152,20 @@ export const FAST_TRAVEL_DESTINATIONS: readonly FastTravelDestination[] = [
     zoneLabel: CASTLE_ROOMS.herbology_greenhouse.zoneLabel,
     description: 'Estufas de flora bioluminescente com Bancada de Herbologia para coleta.',
   },
+  {
+    roomId: 'bruma_alta_valley',
+    name: CASTLE_ROOMS.bruma_alta_valley.name,
+    floorId: CASTLE_ROOMS.bruma_alta_valley.floorId,
+    zoneLabel: CASTLE_ROOMS.bruma_alta_valley.zoneLabel,
+    description: 'Vila mágica nevada ligada aos portões do Castelo com taverna, confeitaria e lojas walk-in.',
+  },
+  {
+    roomId: 'bruma_alta_tavern_2f',
+    name: CASTLE_ROOMS.bruma_alta_tavern_2f.name,
+    floorId: CASTLE_ROOMS.bruma_alta_tavern_2f.floorId,
+    zoneLabel: CASTLE_ROOMS.bruma_alta_tavern_2f.zoneLabel,
+    description: 'Mezanino aconchegante de madeira com cabines VIP, alaúde ao vivo e janela panorâmica nevada.',
+  },
 ]
 
 export function groupFastTravelDestinationsByFloor(

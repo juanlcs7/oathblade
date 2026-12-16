@@ -39,11 +39,11 @@ function renderTopDownBlackLake(
   const isNight = dayNight.phase === 'night'
   const isWarm = dayNight.phase === 'dawn' || dayNight.phase === 'dusk'
 
-  // Gradiente rico azul-marinho / petrÃ³leo visto de cima
+  // Gradiente rico azul-abissal / petróleo contínuo com os tiles do Lago Negro (#071324 -> #0d223d)
   const grad = ctx.createRadialGradient(width * 0.5, height * 0.5, 40, width * 0.5, height * 0.5, Math.hypot(width, height) * 0.65)
-  grad.addColorStop(0, isNight ? '#08182a' : isWarm ? '#132a42' : '#11334d')
-  grad.addColorStop(0.55, isNight ? '#061221' : '#0b2236')
-  grad.addColorStop(1, '#040d18')
+  grad.addColorStop(0, isNight ? '#071324' : isWarm ? '#102844' : '#0d223d')
+  grad.addColorStop(0.55, isNight ? '#06101e' : '#091b31')
+  grad.addColorStop(1, '#040b16')
   ctx.fillStyle = grad
   ctx.fillRect(0, 0, width, height)
 
@@ -88,6 +88,31 @@ function renderTopDownBlackLake(
     ctx.fillRect(Math.round(sx), Math.round(sy), isNight ? 3 : 10, 2)
   }
   ctx.globalAlpha = 1
+
+  // Silhueta distante de penhascos e pinheiros na margem oposta (norte/leste)
+  ctx.save()
+  ctx.fillStyle = isNight ? 'rgba(9, 18, 28, 0.72)' : 'rgba(15, 32, 44, 0.55)'
+  const cliffShift = -((cameraPosition.x * 0.25) % 160)
+  for (let cx = cliffShift - 160; cx < width + 160; cx += 160) {
+    ctx.beginPath()
+    ctx.moveTo(cx, 0)
+    ctx.lineTo(cx + 160, 0)
+    ctx.lineTo(cx + 140, 26)
+    ctx.lineTo(cx + 84, 18)
+    ctx.lineTo(cx + 38, 32)
+    ctx.closePath()
+    ctx.fill()
+  }
+  // Névoa baixa flutuando sobre a água
+  ctx.fillStyle = isNight ? 'rgba(186, 230, 253, 0.07)' : 'rgba(224, 242, 254, 0.05)'
+  for (let i = 0; i < 4; i++) {
+    const mx = (((i * 320 + timeSec * (12 + i * 2) - cameraPosition.x * 0.35) % (width + 380)) + (width + 380)) % (width + 380) - 190
+    const my = (i * 170 + 70) % height
+    ctx.beginPath()
+    ctx.ellipse(mx, my, 175, 36, 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.restore()
 
   renderDriftingCloudShadows(ctx, viewport, cameraPosition, dayNight, timeSec)
 }
@@ -427,6 +452,113 @@ function renderSubterraneanRockBackdrop(
   }
 }
 
+function renderForbiddenForestBackdrop(
+  ctx: CanvasRenderingContext2D,
+  viewport: Size,
+  cameraPosition: Vector2D,
+  dayNight: DayNightSnapshot,
+  timeSec: number,
+): void {
+  const { width, height } = viewport
+  const isNight = dayNight.phase === 'night' || dayNight.phase === 'dusk'
+
+  // Base densa da Floresta Proibida
+  ctx.fillStyle = isNight ? '#0c1f16' : '#122c1e'
+  ctx.fillRect(0, 0, width, height)
+
+  const cell = 76
+  const ox = -(((cameraPosition.x * 0.8) % cell) + cell) % cell
+  const oy = -(((cameraPosition.y * 0.8) % cell) + cell) % cell
+
+  // Camada de copas sobrepostas de pinheiros e carvalhos em múltiplos tons + rochas
+  for (let y = oy - cell; y < height + cell; y += cell) {
+    for (let x = ox - cell; x < width + cell; x += cell) {
+      const gx = Math.round((x - ox + cameraPosition.x * 0.8) / cell)
+      const gy = Math.round((y - oy + cameraPosition.y * 0.8) / cell)
+      const h = roofHash(gx, gy)
+      const kind = h % 5
+      const cx = Math.round(x + 24 + (h % 28))
+      const cy = Math.round(y + 24 + ((h >> 4) % 28))
+
+      if (kind === 0 || kind === 2) {
+        // Pinheiro pontiagudo da Floresta Proibida (vista top-down estrelada)
+        ctx.fillStyle = 'rgba(4, 10, 8, 0.45)'
+        ctx.beginPath()
+        ctx.arc(cx + 6, cy + 8, 30, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillStyle = '#0b2216'
+        ctx.beginPath()
+        ctx.arc(cx, cy, 30, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillStyle = '#133a25'
+        ctx.beginPath()
+        ctx.arc(cx - 2, cy - 2, 22, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillStyle = '#1e5436'
+        ctx.beginPath()
+        ctx.arc(cx - 5, cy - 5, 13, 0, Math.PI * 2)
+        ctx.fill()
+      } else if (kind === 1 || kind === 3) {
+        // Carvalho frondoso multi-camada
+        ctx.fillStyle = 'rgba(4, 10, 8, 0.4)'
+        ctx.beginPath()
+        ctx.ellipse(cx + 5, cy + 7, 28, 22, 0.3, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillStyle = '#102d1d'
+        ctx.beginPath()
+        ctx.arc(cx, cy, 26, 0, Math.PI * 2)
+        ctx.arc(cx + 12, cy + 4, 16, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillStyle = '#1b4b30'
+        ctx.beginPath()
+        ctx.arc(cx - 3, cy - 3, 18, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillStyle = '#2d6e45'
+        ctx.beginPath()
+        ctx.arc(cx - 7, cy - 6, 9, 0, Math.PI * 2)
+        ctx.fill()
+      } else {
+        // Rochas musgosas na orla da floresta
+        ctx.fillStyle = '#1f2937'
+        ctx.fillRect(cx - 12, cy - 8, 24, 16)
+        ctx.fillStyle = '#374151'
+        ctx.fillRect(cx - 10, cy - 6, 18, 10)
+        ctx.fillStyle = '#15803d'
+        ctx.fillRect(cx - 8, cy - 6, 10, 5)
+      }
+    }
+  }
+
+  // Silhueta das muralhas e torres do Castelo ao norte quando a câmera se aproxima do topo
+  if (cameraPosition.y < -180) {
+    const wallHeight = Math.min(84, Math.max(0, Math.round((-cameraPosition.y - 180) * 0.18)))
+    if (wallHeight > 4) {
+      ctx.fillStyle = '#2b2926'
+      ctx.fillRect(0, 0, width, wallHeight)
+      ctx.fillStyle = '#44403c'
+      for (let bx = 0; bx < width; bx += 42) {
+        ctx.fillRect(bx, wallHeight - 10, 26, 10)
+      }
+    }
+  }
+
+  // Névoa baixa noturna deslizando sobre a floresta
+  if (isNight) {
+    ctx.save()
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.08)'
+    for (let i = 0; i < 4; i++) {
+      const mx = (((i * 310 + timeSec * (10 + i * 2) - cameraPosition.x * 0.3) % (width + 360)) + (width + 360)) % (width + 360) - 180
+      const my = (i * 190 + 60) % height
+      ctx.beginPath()
+      ctx.ellipse(mx, my, 180, 44, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+
+  renderDriftingCloudShadows(ctx, viewport, cameraPosition, dayNight, timeSec)
+}
+
 export function renderExteriorBackdrop(
   ctx: CanvasRenderingContext2D,
   viewport: Size,
@@ -440,6 +572,8 @@ export function renderExteriorBackdrop(
   if (enclosureKind === 'open_exterior') {
     if (roomId === 'black_lake_bridge') {
       renderTopDownBlackLake(ctx, viewport, cameraPosition, dayNight, timeSec)
+    } else if (roomId === 'castle_grounds') {
+      renderForbiddenForestBackdrop(ctx, viewport, cameraPosition, dayNight, timeSec)
     } else {
       renderTopDownForestMeadow(ctx, viewport, cameraPosition, dayNight, timeSec)
     }

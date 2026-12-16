@@ -3,6 +3,7 @@ import type { RoomId } from '../world/RoomTypes'
 
 export type ModalShortcutAction =
   | 'toggle_character'
+  | 'toggle_relic_power'
   | 'toggle_wand'
   | 'toggle_grimoire'
   | 'toggle_map'
@@ -13,6 +14,7 @@ export type ModalShortcutAction =
 
 export type HudModalId =
   | 'character'
+  | 'relic_power'
   | 'wand'
   | 'grimoire'
   | 'map'
@@ -61,6 +63,7 @@ export const KEYBOARD_SHORTCUT_GROUPS: readonly KeyboardShortcutGroup[] = [
     title: 'Castelo & Menus',
     items: [
       { keys: 'C', label: 'Ficha & Atributos', description: 'Abre ou fecha o treino de atributos do bruxo.' },
+      { keys: 'V', label: 'Poder, Relíquias & Gemas', description: 'Abre equipamentos arcanos, engaste/fusão de gemas e Raio-X de PC.' },
       { keys: 'B', label: 'Oficina da Varinha', description: 'Abre ou fecha o painel de refino e peças da varinha.' },
       { keys: 'G', label: 'Grimório & Supremos', description: 'Abre ou fecha os decks, supremos e maestria rúnica.' },
       { keys: 'M', label: 'Mapa do Castelo', description: 'Abre ou fecha o mapa por andares e viagem rápida.' },
@@ -75,6 +78,7 @@ export const KEYBOARD_SHORTCUT_GROUPS: readonly KeyboardShortcutGroup[] = [
 
 const KEY_TO_MODAL_ACTION: Record<string, ModalShortcutAction> = {
   KeyC: 'toggle_character',
+  KeyV: 'toggle_relic_power',
   KeyB: 'toggle_wand',
   KeyG: 'toggle_grimoire',
   KeyM: 'toggle_map',
@@ -87,6 +91,7 @@ const KEY_TO_MODAL_ACTION: Record<string, ModalShortcutAction> = {
 
 const ACTION_TO_MODAL_ID: Record<Exclude<ModalShortcutAction, 'close_modal'>, HudModalId> = {
   toggle_character: 'character',
+  toggle_relic_power: 'relic_power',
   toggle_wand: 'wand',
   toggle_grimoire: 'grimoire',
   toggle_map: 'map',

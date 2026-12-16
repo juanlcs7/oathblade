@@ -9,6 +9,7 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: 'react-vendor', test: /node_modules[\\/]react(?:-dom)?[\\/]/ },
+            { name: 'castle-render', test: /src[\\/]render[\\/]/ },
           ],
         },
       },

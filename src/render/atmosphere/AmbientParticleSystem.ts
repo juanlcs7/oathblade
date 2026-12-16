@@ -87,7 +87,7 @@ export const ROOM_ATMOSPHERE_PROFILES: Record<RoomId, RoomAtmosphereProfile> = {
   },
   castle_grounds: {
     roomId: 'castle_grounds',
-    particleCount: 42,
+    particleCount: 64,
     primaryColor: '#fde047',
     secondaryColor: '#86efac',
     velocityRange: { minX: -12, maxX: 12, minY: -12, maxY: 6 },
@@ -111,6 +111,24 @@ export const ROOM_ATMOSPHERE_PROFILES: Record<RoomId, RoomAtmosphereProfile> = {
     velocityRange: { minX: -10, maxX: 10, minY: -18, maxY: -5 },
     sizeRange: { min: 2, max: 4 },
     vignetteAlpha: 0.14,
+  },
+  bruma_alta_valley: {
+    roomId: 'bruma_alta_valley',
+    particleCount: 48,
+    primaryColor: '#e0f2fe',
+    secondaryColor: '#fef08a',
+    velocityRange: { minX: -12, maxX: 10, minY: 14, maxY: 32 },
+    sizeRange: { min: 2, max: 4 },
+    vignetteAlpha: 0.14,
+  },
+  bruma_alta_tavern_2f: {
+    roomId: 'bruma_alta_tavern_2f',
+    particleCount: 28,
+    primaryColor: '#fde68a',
+    secondaryColor: '#fb923c',
+    velocityRange: { minX: -5, maxX: 5, minY: -12, maxY: -4 },
+    sizeRange: { min: 2, max: 3 },
+    vignetteAlpha: 0.18,
   },
   great_hall: {
     roomId: 'great_hall',

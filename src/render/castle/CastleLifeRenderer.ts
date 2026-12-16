@@ -1,5 +1,7 @@
 import { ACADEMY_HOUSES } from '../../core/character/HouseSystem'
-import { getWizardSpriteFrame } from '../sprites/PixelSpriteAtlas'
+import { createInitialWardrobeState } from '../../core/appearance/WardrobeSystem'
+import { facing8DirFromVector } from '../../core/entities/Wizard'
+import { drawHouseCharacterBottomCenter } from '../characters/WizardSpriteRenderer'
 import type { AmbientStudentEntity, RoomArchitecturalDecor } from './CastleLifeSystem'
 
 export function renderFloorLightBeams(
@@ -132,34 +134,34 @@ export function renderAmbientStudents(
   for (let i = 0; i < students.length; i++) {
     const s = students[i]
     const house = ACADEMY_HOUSES[s.houseId]
-    const animState = s.behavior === 'strolling' ? 'run' : 'idle'
+    const actionState = s.behavior === 'strolling' ? 'walking' : 'idle'
     const frameIndex =
-      animState === 'run'
+      actionState === 'walking'
         ? Math.floor(timeSec * 6.5 + s.phaseOffset) % 4
-        : Math.floor(timeSec * 2.2 + s.phaseOffset) % 2
+        : 0
     const flipX = Math.cos(s.facingAngle) < -0.15
+    const dir8 = facing8DirFromVector(0, 0, s.facingAngle)
 
-    const sprite = getWizardSpriteFrame(animState, frameIndex, house.primaryColor, {
-      studentName: s.id,
-      skinToneId: s.skinToneId,
-      hairStyleId: s.hairStyleId,
-      hairColorId: s.hairColorId,
-      houseId: s.houseId,
-    })
-
-    // Sombra elíptica no chão
+    // Sombra elíptica suave no chão
     ctx.fillStyle = 'rgba(5, 8, 16, 0.36)'
     ctx.beginPath()
     ctx.ellipse(s.x, s.y + 16, 13, 6, 0, 0, Math.PI * 2)
     ctx.fill()
 
-    if (sprite) {
-      ctx.save()
-      ctx.translate(Math.round(s.x), Math.round(s.y - 2))
-      if (flipX) ctx.scale(-1, 1)
-      ctx.drawImage(sprite, -20, -24, 40, 48)
-      ctx.restore()
-    } else {
+    // Alunos renderizados com o mesmo molde nativo 16×22 (escala inteira 2x)
+    const npcWardrobe = createInitialWardrobeState({
+      skinToneId: s.skinToneId,
+      hairStyleId: s.hairStyleId,
+      hairColorId: s.hairColorId,
+      houseId: s.houseId,
+    })
+    npcWardrobe.base.bodyType = i % 2 === 0 ? 'male' : 'female'
+    npcWardrobe.equipped.hat = i % 3 === 0 ? 'apprentice_hat' : 'none'
+    npcWardrobe.equipped.cloak_scarf = i % 2 === 0 ? 'house_scarf' : 'none_cloak'
+    npcWardrobe.equipped.aura = 'none_aura'
+
+    const drew = drawHouseCharacterBottomCenter(ctx, s.houseId, dir8, actionState, frameIndex, s.x, s.y + 16, undefined, false, npcWardrobe, undefined, timeSec)
+    if (!drew) {
       ctx.fillStyle = house.primaryColor
       ctx.fillRect(s.x - 10, s.y - 16, 20, 32)
     }
@@ -191,20 +193,37 @@ export function renderFloatingCandles(
 
   for (let i = 0; i < decor.floatingCandles.length; i++) {
     const c = decor.floatingCandles[i]
-    const y = Math.round(c.baseY + Math.sin(timeSec * 2.2 + c.phase) * c.bobAmplitude)
+    const y = Math.round(c.baseY + Math.sin(timeSec * 2.1 + c.phase) * c.bobAmplitude)
     const x = Math.round(c.x)
     const flicker = Math.floor(timeSec * 7 + c.phase) % 2
 
-    // Corpo da vela pixel-art
+    // Halo quente sutil ao redor da chama
+    const glow = ctx.createRadialGradient(x, y - 3, 1, x, y - 3, 18)
+    glow.addColorStop(0, 'rgba(251, 191, 36, 0.32)')
+    glow.addColorStop(1, 'rgba(251, 191, 36, 0)')
+    ctx.fillStyle = glow
+    ctx.fillRect(x - 18, y - 21, 36, 36)
+
+    // Corpo da vela de cera pixel-art + gotas de cera escorrendo
     ctx.fillStyle = '#fef3c7'
-    ctx.fillRect(x - 2, y, 4, 10)
+    ctx.fillRect(x - 2, y, 4, 11)
     ctx.fillStyle = '#e2d4b7'
-    ctx.fillRect(x, y, 2, 10)
-    // Chama oscilante
+    ctx.fillRect(x, y, 2, 11)
+    ctx.fillStyle = '#fffbeb'
+    ctx.fillRect(x - 3, y + 1, 1, 4)
+    ctx.fillRect(x + 2, y + 2, 1, 3)
+
+    // Pavio escuro
+    ctx.fillStyle = '#292524'
+    ctx.fillRect(x, y - 1, 1, 2)
+
+    // Chama animada
     ctx.fillStyle = flicker === 0 ? '#f59e0b' : '#fbbf24'
-    ctx.fillRect(x - 2, y - 5, 4, 5)
+    ctx.fillRect(x - 2, y - 6, 4, 5)
     ctx.fillStyle = '#fef08a'
-    ctx.fillRect(x - 1, y - 4 + flicker, 2, 3)
+    ctx.fillRect(x - 1, y - 5 + flicker, 2, 3)
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(x - 1, y - 4 + flicker, 1, 1)
   }
 
   ctx.restore()

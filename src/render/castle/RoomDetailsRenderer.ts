@@ -1,6 +1,15 @@
 import { ACADEMY_HOUSES, type AcademyHouseId } from '../../core/character/HouseSystem'
+import type { DayNightSnapshot } from '../../core/world/DayNightCycleSystem'
 import type { RoomDefinition } from '../../core/world/RoomTypes'
 import { renderCourtyardScenery } from './CourtyardFurnitureAtlas'
+import { renderBlackLakeDetails } from './BlackLakeFurnitureAtlas'
+import { renderCharmsClassroomDetails } from './CharmsFurnitureAtlas'
+import { renderDormitoryScenery } from './DormitoriesFurnitureAtlas'
+import { renderDuelingClubScenery } from './DuelingClubFurnitureAtlas'
+import { renderPotionsDungeonScenery } from './PotionsDungeonFurnitureAtlas'
+import { renderGreatHallFloorAndDais } from './GreatHallFurnitureAtlas'
+import { renderCastleGroundsScenery } from './GroundsFurnitureAtlas'
+import { renderTavern2fScenery } from '../village/TavernFurnitureAtlas'
 import {
   getArcaneGlobeSprite,
   getArmillarySphereSprite,
@@ -150,6 +159,7 @@ export function renderRoomInteriorDetails(
   ctx: CanvasRenderingContext2D,
   room: RoomDefinition,
   timeSec: number,
+  dayNight?: DayNightSnapshot,
 ): void {
   const { width, height } = room.size
   const left = -width / 2
@@ -168,19 +178,7 @@ export function renderRoomInteriorDetails(
     }
 
     case 'great_hall': {
-      // Tapete cerimonial vermelho/dourado até o estrado norte + púlpito com coruja dourada
-      ctx.fillStyle = '#7f1d1d'
-      ctx.fillRect(-44, -330, 88, 760)
-      ctx.fillStyle = '#f59e0b'
-      ctx.fillRect(-48, -330, 4, 760)
-      ctx.fillRect(44, -330, 4, 760)
-      // Púlpito da coruja dourada em frente à mesa principal
-      ctx.fillStyle = '#92400e'
-      ctx.fillRect(-16, -332, 32, 22)
-      ctx.fillStyle = '#fbbf24'
-      ctx.fillRect(-10, -328, 20, 12)
-      ctx.fillStyle = '#fef08a'
-      ctx.fillRect(-4, -326, 8, 6)
+      renderGreatHallFloorAndDais(ctx, timeSec, top, dayNight)
       break
     }
 
@@ -190,67 +188,17 @@ export function renderRoomInteriorDetails(
     }
 
     case 'charms_classroom': {
-      // Tapete de aula + diagramas de giz na lousa + almofadas e penas flutuantes
-      ctx.fillStyle = 'rgba(30, 58, 138, 0.38)'
-      ctx.fillRect(-90, -250, 180, 560)
-      ctx.strokeStyle = '#93c5fd'
-      ctx.lineWidth = 1.5
-      // Almofadas de treino e penas flutuantes
-      for (const [px, py] of [[-250, -82], [250, -82], [-250, 98], [250, 98]]) {
-        ctx.fillStyle = '#7c2d12'
-        ctx.fillRect(px - 14, py - 8, 28, 16)
-        const bob = Math.sin(timeSec * 3.2 + px) * 3
-        ctx.fillStyle = '#fef3c7'
-        ctx.fillRect(px - 4, py - 14 + bob, 10, 3)
-      }
+      renderCharmsClassroomDetails(ctx, timeSec, top)
       break
     }
 
     case 'potions_dungeon': {
-      // Prateleiras de frascos coloridos na parede norte + barris + grelhas de drenagem
-      const vialColors = ['#10b981', '#a855f7', '#38bdf8', '#f59e0b', '#ef4444']
-      for (const sx of [-360, 220]) {
-        ctx.fillStyle = '#3f2e22'
-        ctx.fillRect(sx, top + 20, 140, 12)
-        for (let i = 0; i < 7; i++) {
-          ctx.fillStyle = vialColors[i % vialColors.length]
-          ctx.fillRect(sx + 8 + i * 18, top + 22, 8, 8)
-        }
-      }
-      // Grelhas de drenagem no piso
-      ctx.fillStyle = '#090d11'
-      for (const [gx, gy] of [[-120, -100], [100, -100], [-120, 220], [100, 220]]) {
-        ctx.fillRect(gx, gy, 24, 24)
-        ctx.fillStyle = '#334155'
-        for (let line = 4; line < 22; line += 6) {
-          ctx.fillRect(gx + 2, gy + line, 20, 2)
-        }
-        ctx.fillStyle = '#090d11'
-      }
-      // Barris de ingredientes nos cantos
-      for (const [bx, by] of [[-480, -340], [-480, 310], [440, 310]]) {
-        ctx.fillStyle = '#5c3c26'
-        ctx.beginPath()
-        ctx.arc(bx, by, 16, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.strokeStyle = '#94a3b8'
-        ctx.lineWidth = 2
-        ctx.stroke()
-      }
+      renderPotionsDungeonScenery(ctx, room, timeSec)
       break
     }
 
     case 'dueling_club': {
-      // Tablado cerimonial de duelo + suportes de varinhas + bancos de espectadores
-      ctx.fillStyle = 'rgba(180, 83, 9, 0.14)'
-      ctx.fillRect(-310, -200, 620, 400)
-      ctx.fillStyle = '#4a3222'
-      // Bancos de espectadores laterais
-      ctx.fillRect(-560, -160, 32, 320)
-      ctx.fillRect(528, -160, 32, 320)
-      ctx.fillStyle = '#b45309'
-      ctx.fillRect(-554, -152, 8, 304)
-      ctx.fillRect(546, -152, 8, 304)
+      renderDuelingClubScenery(ctx, room, timeSec)
       break
     }
 
@@ -319,32 +267,12 @@ export function renderRoomInteriorDetails(
     }
 
     case 'castle_grounds': {
-      // Pedras de trilha naturais e canteiros de flores
-      ctx.fillStyle = '#525f75'
-      for (let y = -360; y <= 360; y += 64) {
-        ctx.fillRect(-16 + (y % 32) * 0.25, y, 28, 18)
-      }
-      const colors = ['#fde047', '#f8fafc', '#f472b6']
-      for (let i = 0; i < 14; i++) {
-        ctx.fillStyle = colors[i % colors.length]
-        const fx = left + 90 + ((i * 173) % (width - 180))
-        const fy = top + 90 + ((i * 127) % (height - 180))
-        ctx.fillRect(fx, fy, 5, 5)
-      }
+      renderCastleGroundsScenery(ctx, timeSec, dayNight)
       break
     }
 
     case 'black_lake_bridge': {
-      // Nenúfares nas margens da água perto da ponte e do pier
-      ctx.fillStyle = '#15803d'
-      for (const [lx, ly] of [[-320, -180], [-140, 175], [140, -195], [440, 185], [180, 240]]) {
-        ctx.beginPath()
-        ctx.arc(lx, ly, 12, 0.2, Math.PI * 1.9)
-        ctx.fill()
-        ctx.fillStyle = '#fbcfe8'
-        ctx.fillRect(lx - 2, ly - 2, 4, 4)
-        ctx.fillStyle = '#15803d'
-      }
+      renderBlackLakeDetails(ctx, timeSec, dayNight)
       break
     }
 
@@ -363,33 +291,15 @@ export function renderRoomInteriorDetails(
       break
     }
 
+    case 'bruma_alta_tavern_2f': {
+      renderTavern2fScenery(ctx, room, timeSec)
+      break
+    }
+
     default: {
       if (room.id.startsWith('dormitory_')) {
         const houseId = room.id.replace('dormitory_', '') as AcademyHouseId
-        const house = ACADEMY_HOUSES[houseId]
-        // Tapete circular grande com brasão da Casa no centro
-        ctx.fillStyle = house.primaryColor
-        ctx.globalAlpha = 0.42
-        ctx.beginPath()
-        ctx.arc(0, 155, 112, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.strokeStyle = house.secondaryColor
-        ctx.lineWidth = 3
-        ctx.globalAlpha = 0.7
-        ctx.stroke()
-        // Mesinha de centro diante da lareira + baús aos pés das camas
-        ctx.globalAlpha = 1
-        ctx.fillStyle = '#5c3c26'
-        ctx.fillRect(-34, 86, 68, 28)
-        ctx.fillStyle = '#7c5335'
-        ctx.fillRect(-30, 90, 60, 10)
-        // Baús decorativos aos pés das camas com dossel
-        ctx.fillStyle = '#4a2f1e'
-        ctx.fillRect(-370, -262, 44, 18)
-        ctx.fillRect(326, -262, 44, 18)
-        ctx.fillStyle = house.secondaryColor
-        ctx.fillRect(-352, -258, 8, 8)
-        ctx.fillRect(344, -258, 8, 8)
+        renderDormitoryScenery(ctx, room, houseId, timeSec, dayNight)
       }
       break
     }

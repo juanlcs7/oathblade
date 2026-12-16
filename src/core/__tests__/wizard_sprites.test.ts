@@ -51,24 +51,24 @@ describe('WizardAnimator', () => {
     expect(backToIdle.state).toBe('idle')
     expect(backToIdle.castFlashRemaining).toBe(0)
 
-    // Corrida (10 fps -> 0.1s por quadro)
+    // Caminhada (8 fps -> 0.125s por quadro)
     wizard.velocity = { x: 200, y: 0 }
     wizard.facingAngle = 0
     const f0 = animator.update(wizard, false, 0.01)
     expect(f0).toMatchObject({ state: 'run', frameIndex: 0, flipX: false })
 
-    const f1 = animator.update(wizard, false, 0.1)
+    const f1 = animator.update(wizard, false, 0.125)
     expect(f1).toMatchObject({ state: 'run', frameIndex: 1, flipX: false })
 
-    const f2 = animator.update(wizard, false, 0.1)
+    const f2 = animator.update(wizard, false, 0.125)
     expect(f2).toMatchObject({ state: 'run', frameIndex: 2, flipX: false })
 
-    const f3 = animator.update(wizard, false, 0.1)
+    const f3 = animator.update(wizard, false, 0.125)
     expect(f3).toMatchObject({ state: 'run', frameIndex: 3, flipX: false })
 
     // Volta para o frame 0 e valida flipX ao olhar para a esquerda
     wizard.facingAngle = Math.PI
-    const fWrap = animator.update(wizard, false, 0.1)
+    const fWrap = animator.update(wizard, false, 0.125)
     expect(fWrap).toMatchObject({ state: 'run', frameIndex: 0, flipX: true })
   })
 })

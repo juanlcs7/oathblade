@@ -1,9 +1,9 @@
 import type { Rect } from '../../shared/types'
 import type { WizardState } from '../entities/Wizard'
 
-export const STAIR_CYCLE_INTERVAL_SEC = 18.0
+export const STAIR_CYCLE_INTERVAL_SEC = 16.0
 export const STAIR_WARNING_DURATION_SEC = 2.5
-export const STAIR_SHIFT_DURATION_SEC = 1.5
+export const STAIR_SHIFT_DURATION_SEC = 1.6
 
 export type StairFlightState = 'locked' | 'warning' | 'shifting'
 
@@ -94,6 +94,20 @@ export function createInitialMovingStaircaseState(): MovingStaircaseState {
       }
     }),
   }
+}
+
+export function getConnectedPeripheralLandings(
+  state: MovingStaircaseState,
+): Set<Exclude<StairLanding['id'], 'center_hub'>> {
+  const connected = new Set<Exclude<StairLanding['id'], 'center_hub'>>()
+  if (state.phase === 'shifting') return connected
+  for (const flight of state.flights) {
+    const target = flight.connectedLandingIds[1]
+    if (target !== 'center_hub') {
+      connected.add(target)
+    }
+  }
+  return connected
 }
 
 export function isPointOnFlight(flight: MovingStairFlight, x: number, y: number, pad = 0): boolean {

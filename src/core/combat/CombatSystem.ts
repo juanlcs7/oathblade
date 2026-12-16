@@ -23,6 +23,10 @@ import { isFrontalShieldBlock, PARRY_MAGIC_REFUND, SHIELD_BLOCK_MAGIC_COST, SHIE
 import { addSpecialCharge, castWizardUltimate, SPECIAL_GAIN } from './SpecialSystem'
 import { updatePendingMeteorStrikes, type PendingMeteorStrike } from './UltimateSystem'
 import { computeEffectiveSpellStats, type SpellMasteryMap } from '../spells/SpellMasterySystem'
+import {
+  WAND_OF_WANDS_ECHO_CHANCE,
+  WAND_OF_WANDS_ECHO_DAMAGE_RATIO,
+} from '../progression/WandSystem'
 import { finishBeamClash, shouldTriggerBeamClash, startBeamClash, updateBeamClash, type BeamClashState } from './BeamClashSystem'
 
 import type { QuestTriggerEvent } from '../quests/QuestTypes'
@@ -43,6 +47,7 @@ export interface WorldCombatContext {
   studyFocusRemaining?: number
   beamClash?: BeamClashState | null
   currentRoom?: import('../world/RoomTypes').RoomDefinition
+  movingStaircase?: import('../world/MovingStaircaseSystem').MovingStaircaseState
   unlockSecretPassage?(source: 'fire_spell'): boolean
   awardTrainingReward?(): number
   wizard: WizardState
@@ -56,6 +61,7 @@ export interface WorldCombatContext {
   spellMastery?: SpellMasteryMap
   nextProjectileId: number
   lockedTargetId: string | null
+  random?: () => number
 }
 
 function fireSpark(state: WorldCombatContext, dir: Vector2D): ProjectileEntity {
@@ -404,9 +410,24 @@ function stepCombat(dt: number, state: WorldCombatContext, input: PlayerInputFra
       }
     } else if (target.roomId === state.currentRoomId) {
       const chilled = Math.min(dt, target.statuses.chilled ?? 0)
-      updateTargetStatuses(target, state.projectileWalls, dt, state.combatEvents)
+      updateTargetStatuses(
+        target,
+        state.projectileWalls,
+        dt,
+        state.combatEvents,
+        state.currentRoom,
+        state.movingStaircase,
+      )
       if (target === state.rival) {
-        rivalCommand = updateDuelistAI({ duelist: state.rival, wizard, projectiles, walls: state.projectileWalls, dt })
+        rivalCommand = updateDuelistAI({
+          duelist: state.rival,
+          wizard,
+          projectiles,
+          walls: state.projectileWalls,
+          dt,
+          room: state.currentRoom,
+          movingStaircase: state.movingStaircase,
+        })
         if (rivalCommand === 'fulmen') {
           target.telegraphBeamTimer = dt
           target.beamAim = { x: Math.cos(state.rival.facingAngle), y: Math.sin(state.rival.facingAngle) }
@@ -432,7 +453,7 @@ function stepCombat(dt: number, state: WorldCombatContext, input: PlayerInputFra
     if (!consumeMagic(wizard, effective.effectiveMagicCost)) continue
     wizard.shieldActive = false
     wizard.parryWindowRemaining = 0
-    wizard.spellCooldowns[i] = effective.effectiveCooldownSec
+    wizard.spellCooldowns[i] = Number((effective.effectiveCooldownSec * (wizard.spellCooldownMultiplier ?? 1)).toFixed(3))
     castSpell(state, id, aim.direction)
     if (state.beamClash?.active) return
   }
@@ -469,6 +490,23 @@ function castSpell(state: WorldCombatContext, id: SpellId, dir: Vector2D) {
     stabilityDamage: effective.effectiveStabilityDamage + (id === 'fulmen' && effective.hasMaxMasteryPerk ? 6 : 0),
   }
   state.combatEvents.push({ type: 'spell_cast', position, spell: id, angle })
+  // Passiva exclusiva Eco do Destino (Varinha das Varinhas): 15% de chance de Eco Arcano gratuito (0 MP, 65% dano)
+  if (wizard.wand?.wandOfWandsEquipped && (state.random ?? Math.random)() < WAND_OF_WANDS_ECHO_CHANCE) {
+    const offset = wizard.radius + 14
+    const echoDamage = Math.max(1, Math.round(spell.damage * WAND_OF_WANDS_ECHO_DAMAGE_RATIO))
+    state.projectiles.push({
+      id: `echo-destiny-${state.nextProjectileId++}`,
+      ownerId: wizard.id,
+      kind: 'arcane_spark',
+      position: { x: position.x + dir.x * offset, y: position.y + dir.y * offset },
+      velocity: { x: dir.x * 680, y: dir.y * 680 },
+      radius: 8,
+      remainingLife: 1.6,
+      damage: echoDamage,
+      stabilityDamage: Math.round(spell.stabilityDamage * 0.65),
+      magicGainOnHit: 0,
+    })
+  }
   if (id === 'ignis') {
     const offset = wizard.radius + 10
     state.projectiles.push({ id: `ignis-${state.nextProjectileId++}`, ownerId: wizard.id, kind: 'ignis_bolt',

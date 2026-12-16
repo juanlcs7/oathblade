@@ -16,7 +16,7 @@ describe('Alas do castelo', () => {
       north: 'dueling_club', northeast: 'great_hall', northwest: 'grand_staircase',
       east: 'wand_workshop', west: 'library', south: 'castle_grounds', southeast: 'secret_chamber', southwest: 'boss_sanctum',
     })
-    const outdoorSubRooms = new Set(['black_lake_bridge', 'herbology_greenhouse'])
+    const outdoorSubRooms = new Set(['black_lake_bridge', 'herbology_greenhouse', 'bruma_alta_valley'])
     const staircaseSubRooms = new Set(['charms_classroom', 'potions_dungeon', 'dormitory_ignisval', 'dormitory_aethelgard'])
     for (const room of rooms) {
       for (const portal of room.portals) expect(CASTLE_ROOMS[portal.targetRoomId]?.name).toBe(portal.label)
@@ -29,7 +29,9 @@ describe('Alas do castelo', () => {
               ? 'potions_dungeon'
               : room.id === 'dormitory_terravale'
                 ? 'great_hall'
-                : courtyard.id
+                : room.id === 'bruma_alta_tavern_2f'
+                  ? 'bruma_alta_valley'
+                  : courtyard.id
         expect(room.portals.some(portal => portal.targetRoomId === expectedReturn)).toBe(true)
       }
     }

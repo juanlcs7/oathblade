@@ -6,7 +6,18 @@ import {
   type SkinToneId,
   type WizardAppearance,
 } from '../../core/character/HouseSystem'
+import {
+  isPointOnFlight,
+  type MovingStaircaseState,
+} from '../../core/world/MovingStaircaseSystem'
 import type { RoomDefinition, RoomId } from '../../core/world/RoomTypes'
+import {
+  findNearestWalkablePoint,
+  isPositionWalkable,
+  resolveEntityMovement,
+} from '../../core/world/WalkabilityValidator'
+
+export const AMBIENT_NPC_RADIUS = 15
 
 export type AmbientStudentBehavior = 'strolling' | 'reading' | 'chatting'
 
@@ -95,10 +106,10 @@ const ROOM_STUDENT_SPOTS: Partial<Record<RoomId, StudentSpot[]>> = {
     { x: 300, y: 270, patrolRadius: 32, behavior: 'chatting' },
   ],
   grand_staircase: [
-    { x: -160, y: -60, patrolRadius: 36, behavior: 'strolling' },
-    { x: 180, y: -60, patrolRadius: 36, behavior: 'chatting' },
-    { x: -180, y: 310, patrolRadius: 32, behavior: 'reading' },
-    { x: 180, y: 310, patrolRadius: 36, behavior: 'strolling' },
+    { x: -455, y: -120, patrolRadius: 42, behavior: 'strolling' },
+    { x: 455, y: -120, patrolRadius: 42, behavior: 'chatting' },
+    { x: 0, y: -450, patrolRadius: 36, behavior: 'reading' },
+    { x: 110, y: 445, patrolRadius: 44, behavior: 'strolling' },
   ],
   library: [
     { x: 130, y: -150, patrolRadius: 30, behavior: 'reading' },
@@ -141,9 +152,23 @@ const ROOM_STUDENT_SPOTS: Partial<Record<RoomId, StudentSpot[]>> = {
     { x: 150, y: -90, patrolRadius: 36, behavior: 'reading' },
     { x: 0, y: 40, patrolRadius: 40, behavior: 'strolling' },
   ],
+  bruma_alta_valley: [
+    { x: -1500, y: 0, patrolRadius: 56, behavior: 'strolling' },
+    { x: -240, y: -80, patrolRadius: 62, behavior: 'chatting' },
+    { x: 120, y: 80, patrolRadius: 62, behavior: 'strolling' },
+    { x: 460, y: -60, patrolRadius: 54, behavior: 'chatting' },
+    { x: 1080, y: 260, patrolRadius: 48, behavior: 'strolling' },
+  ],
+  bruma_alta_tavern_2f: [
+    { x: -140, y: 20, patrolRadius: 38, behavior: 'chatting' },
+    { x: 140, y: 40, patrolRadius: 38, behavior: 'reading' },
+  ],
 }
 
-export function createAmbientStudentsForRoom(room: RoomDefinition): AmbientStudentEntity[] {
+export function createAmbientStudentsForRoom(
+  room: RoomDefinition,
+  movingStaircase?: MovingStaircaseState,
+): AmbientStudentEntity[] {
   if (COMBAT_ROOMS.has(room.id)) return []
   const spots = ROOM_STUDENT_SPOTS[room.id]
   if (!spots || spots.length === 0) return []
@@ -155,16 +180,17 @@ export function createAmbientStudentsForRoom(room: RoomDefinition): AmbientStude
   return spots.map((spot, idx) => {
     const houseId = lockedHouse ?? ACADEMY_HOUSE_IDS[idx % ACADEMY_HOUSE_IDS.length]
     const angle = (idx * 1.7) % (Math.PI * 2)
+    const safeHome = findNearestWalkablePoint(room, spot.x, spot.y, AMBIENT_NPC_RADIUS, movingStaircase)
     return {
       id: `${room.id}_student_${idx}`,
       houseId,
       skinToneId: SKIN_TONES[(idx * 2 + room.id.length) % SKIN_TONES.length],
       hairStyleId: HAIR_STYLES[(idx + room.id.length) % HAIR_STYLES.length],
       hairColorId: HAIR_COLORS[(idx * 3 + room.id.length) % HAIR_COLORS.length],
-      x: spot.x,
-      y: spot.y,
-      homeX: spot.x,
-      homeY: spot.y,
+      x: safeHome.x,
+      y: safeHome.y,
+      homeX: safeHome.x,
+      homeY: safeHome.y,
       patrolRadius: spot.patrolRadius,
       angle,
       speed: spot.behavior === 'strolling' ? 0.55 + (idx % 3) * 0.12 : 0.25,
@@ -179,28 +205,67 @@ export function updateAmbientStudents(
   students: AmbientStudentEntity[],
   dt: number,
   room: RoomDefinition,
+  movingStaircase?: MovingStaircaseState,
 ): void {
   if (!Number.isFinite(dt) || dt <= 0) return
-  const halfW = room.size.width / 2 - 48
-  const halfH = room.size.height / 2 - 48
 
   for (let i = 0; i < students.length; i++) {
     const s = students[i]
+
+    // Proteção na Escadaria Monumental: nunca deixar NPC cair no vão quando um lance girar
+    if (room.id === 'grand_staircase' && movingStaircase) {
+      const onFlight = movingStaircase.flights.find(f => isPointOnFlight(f, s.x, s.y, 10))
+      if (onFlight && movingStaircase.phase === 'shifting') {
+        const safe = findNearestWalkablePoint(room, s.homeX, s.homeY, AMBIENT_NPC_RADIUS, movingStaircase)
+        s.x = safe.x
+        s.y = safe.y
+      }
+    }
+
+    if (!isPositionWalkable(room, s.x, s.y, AMBIENT_NPC_RADIUS, movingStaircase)) {
+      const safe = findNearestWalkablePoint(room, s.x, s.y, AMBIENT_NPC_RADIUS, movingStaircase)
+      s.x = safe.x
+      s.y = safe.y
+      s.homeX = safe.x
+      s.homeY = safe.y
+    }
+
     s.angle += s.speed * dt
     if (s.behavior === 'strolling') {
-      const targetX = s.homeX + Math.cos(s.angle) * s.patrolRadius
-      const targetY = s.homeY + Math.sin(s.angle) * (s.patrolRadius * 0.65)
-      const clampedX = Math.max(-halfW, Math.min(halfW, targetX))
-      const clampedY = Math.max(-halfH, Math.min(halfH, targetY))
-      const dx = clampedX - s.x
-      const dy = clampedY - s.y
-      if (Math.hypot(dx, dy) > 0.01) {
-        s.facingAngle = Math.atan2(dy, dx)
+      const desiredX = s.homeX + Math.cos(s.angle) * s.patrolRadius
+      const desiredY = s.homeY + Math.sin(s.angle) * (s.patrolRadius * 0.65)
+      const stepDx = desiredX - s.x
+      const stepDy = desiredY - s.y
+      const dist = Math.hypot(stepDx, stepDy)
+      const maxStep = Math.max(24, Math.abs(s.speed) * s.patrolRadius * 2.2) * dt
+      const scale = dist > maxStep && dist > 0.001 ? maxStep / dist : 1
+      const nextX = s.x + stepDx * scale
+      const nextY = s.y + stepDy * scale
+
+      const resolved = resolveEntityMovement(
+        room,
+        s.x,
+        s.y,
+        nextX,
+        nextY,
+        AMBIENT_NPC_RADIUS,
+        movingStaircase,
+      )
+      const movedX = resolved.x - s.x
+      const movedY = resolved.y - s.y
+      s.x = resolved.x
+      s.y = resolved.y
+
+      if (resolved.didCollide) {
+        // Dá meia-volta naturalmente ao tocar parede, móvel ou balaustrada
+        s.speed = -s.speed
+        s.angle += Math.PI * 0.65
+        s.facingAngle = Math.atan2(-stepDy, -stepDx)
+      } else if (Math.hypot(movedX, movedY) > 0.01) {
+        s.facingAngle = Math.atan2(movedY, movedX)
       }
-      s.x = clampedX
-      s.y = clampedY
     } else {
-      // Leitura ou conversa: pequenas oscilações de direção
+      // Leitura ou conversa: pequenas oscilações de direção no lugar
       s.facingAngle = Math.sin(s.angle + s.phaseOffset) * 0.45 + (s.behavior === 'reading' ? Math.PI / 2 : 0)
     }
   }
@@ -215,23 +280,24 @@ export function resolveRoomArchitecturalDecor(room: RoomDefinition): RoomArchite
   const stainedGlassBeams: StainedGlassBeamSpec[] = []
 
   if (room.id === 'great_hall') {
+    // 24 velas flutuantes distribuídas em 4 fileiras de 6 sobre as 4 mesas das Casas
     const cols = [-412, -172, 172, 412]
-    const rows = [-170, -60, 50, 160]
+    const rows = [-190, -116, -42, 32, 106, 180]
     let idx = 0
     for (const cx of cols) {
       for (const cy of rows) {
         floatingCandles.push({
-          x: cx,
+          x: cx + ((idx % 3) - 1) * 14,
           baseY: cy,
-          phase: idx * 0.72,
-          bobAmplitude: 4 + (idx % 3),
+          phase: idx * 0.68,
+          bobAmplitude: 4 + (idx % 4),
         })
         idx++
       }
     }
     stainedGlassBeams.push(
-      { x: -340, y: -320, width: 120, height: 220, color: '#fde047', alpha: 0.07 },
-      { x: 220, y: -320, width: 120, height: 220, color: '#fb923c', alpha: 0.07 },
+      { x: -340, y: -320, width: 120, height: 220, color: '#fde047', alpha: 0.06 },
+      { x: 220, y: -320, width: 120, height: 220, color: '#fb923c', alpha: 0.06 },
     )
   }
 
@@ -257,7 +323,8 @@ export function resolveRoomArchitecturalDecor(room: RoomDefinition): RoomArchite
       })
     })
   } else if (room.id === 'charms_classroom') {
-    const xs = [-380, -240, 240, 380]
+    // Alinhados nos pilares laterais ao lado da Lousa Rúnica e entre os janelões (-390, -235, 235, 390)
+    const xs = [-470, -312, 312, 470]
     xs.forEach((x, idx) => {
       animatedPortraits.push({
         x,

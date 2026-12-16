@@ -42,11 +42,12 @@ function InteractionDialog({ payload, onClose, training }: { payload: Interactio
   )
 }
 
-export function InteractionOverlay({ location, onInteract, onClose, training }: {
+export function InteractionOverlay({ location, onInteract, onClose, training, hidePrompt = false }: {
   training?: ReactNode
-  location: LocationInfo; onInteract: () => void; onClose: () => void
+  location: LocationInfo; onInteract: () => void; onClose: () => void; hidePrompt?: boolean
 }) {
   if (location.interaction) return <InteractionDialog payload={location.interaction} onClose={onClose} training={training} />
+  if (hidePrompt) return null
   const label = actionLabel(location)
   return label ? (
     <button type="button" className="interact-button interact-prompt-pill" onClick={onInteract}>

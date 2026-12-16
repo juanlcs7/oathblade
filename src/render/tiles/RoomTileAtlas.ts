@@ -193,61 +193,78 @@ export function getRoomFloorTile(roomId: RoomId, variant: 0 | 1): HTMLCanvasElem
       break
     }
     case 'meadow_grass': {
+      // Relva em camadas e tufos naturais
       ctx.fillStyle = theme.floorAltColor
-      px(ctx, 1, 2, 3, 2)
-      px(ctx, 7, 1, 2, 3)
-      px(ctx, 12, 4, 3, 2)
-      px(ctx, 3, 9, 4, 2)
-      px(ctx, 10, 11, 3, 2)
-      px(ctx, 6, 13, 2, 2)
+      px(ctx, 1, 2, 4, 2)
+      px(ctx, 7, 1, 3, 3)
+      px(ctx, 12, 4, 3, 3)
+      px(ctx, 2, 9, 5, 2)
+      px(ctx, 9, 11, 4, 2)
+      px(ctx, 5, 13, 3, 2)
 
+      // Tufos mais claros e trevos
+      ctx.fillStyle = theme.floorAccentColor
+      px(ctx, 2, 2, 1, 1)
+      px(ctx, 8, 2, 2, 1)
+      px(ctx, 13, 5, 1, 2)
+      px(ctx, 4, 10, 2, 1)
+      px(ctx, 10, 12, 2, 1)
+
+      // Sombras sutis de relva
       ctx.fillStyle = theme.floorGroutColor
       px(ctx, 2, 5, 1, 2)
       px(ctx, 9, 6, 1, 2)
       px(ctx, 14, 10, 1, 2)
       px(ctx, 4, 14, 1, 2)
+      px(ctx, 11, 2, 1, 1)
 
       if (variant === 1) {
-        // Pequenas flores silvestres
+        // Flores silvestres brancas, amarelas e lilases espalhadas naturalmente
         ctx.fillStyle = '#fde047'
         px(ctx, 3, 4, 1, 1)
-        px(ctx, 11, 12, 1, 1)
-        ctx.fillStyle = theme.floorAccentColor
+        px(ctx, 11, 13, 1, 1)
+        ctx.fillStyle = '#f8fafc'
         px(ctx, 12, 3, 1, 1)
         px(ctx, 7, 9, 1, 1)
-        ctx.fillStyle = '#f8fafc'
-        px(ctx, 8, 9, 1, 1)
+        ctx.fillStyle = '#c084fc'
+        px(ctx, 5, 7, 1, 1)
+        px(ctx, 13, 11, 1, 1)
       }
       break
     }
     case 'lake_bridge': {
-      // Lajes de calcário antigo com variação quente e juntas suaves
+      // Lajes irregulares de pedra calcária antiga encaixadas com juntas desgastadas e musgo costeiro
       ctx.fillStyle = theme.floorAltColor
-      px(ctx, 1, 1, 6, 6)
-      px(ctx, 9, 1, 6, 6)
-      px(ctx, 1, 9, 6, 6)
-      px(ctx, 9, 9, 6, 6)
+      px(ctx, 1, 1, 7, 6)
+      px(ctx, 9, 1, 6, 7)
+      px(ctx, 1, 8, 5, 7)
+      px(ctx, 7, 9, 8, 6)
 
-      // Brilho sutil na borda superior das pedras
-      ctx.fillStyle = '#5c667a'
-      px(ctx, 1, 1, 6, 1)
+      // Quina iluminada superior das lajes
+      ctx.fillStyle = '#57534e'
+      px(ctx, 1, 1, 7, 1)
       px(ctx, 9, 1, 6, 1)
-      px(ctx, 1, 9, 6, 1)
-      px(ctx, 9, 9, 6, 1)
+      px(ctx, 1, 8, 5, 1)
+      px(ctx, 7, 9, 8, 1)
 
+      // Juntas desgastadas
       ctx.fillStyle = theme.floorGroutColor
       px(ctx, 0, 0, 16, 1)
-      px(ctx, 0, 8, 16, 1)
+      px(ctx, 0, 7, 9, 1)
+      px(ctx, 7, 8, 9, 1)
       px(ctx, 0, 0, 1, 16)
-      px(ctx, 8, 0, 1, 16)
+      px(ctx, 8, 0, 1, 8)
+      px(ctx, 6, 8, 1, 8)
 
       if (variant === 1) {
-        // Detalhes orgânicos de musgo nas frestas
+        // Manchas sutis de musgo úmido nas frestas e pequenas pedras soltas
         ctx.fillStyle = theme.floorAccentColor
-        px(ctx, 2, 7, 3, 2)
-        px(ctx, 11, 14, 3, 2)
-        ctx.fillStyle = theme.floorGroutColor
-        px(ctx, 10, 4, 2, 1)
+        px(ctx, 1, 7, 4, 2)
+        px(ctx, 11, 14, 4, 2)
+        px(ctx, 8, 4, 2, 2)
+        ctx.fillStyle = '#6b655c'
+        px(ctx, 11, 4, 2, 1)
+        px(ctx, 3, 12, 2, 1)
       }
       break
     }
@@ -272,20 +289,30 @@ export function getRoomFloorTile(roomId: RoomId, variant: 0 | 1): HTMLCanvasElem
       break
     }
     case 'great_hall_flagstone': {
+      // Lajes grandes de pedra calcária e ardósia nobre com juntas limpas e filetes dourados sutis
       ctx.fillStyle = theme.floorAltColor
-      px(ctx, 1, 1, 14, 6)
-      px(ctx, 1, 9, 6, 6)
+      px(ctx, 1, 1, 14, 7)
+      px(ctx, 1, 9, 7, 6)
       px(ctx, 9, 9, 6, 6)
 
+      // Brilho chanfrado suave nas bordas superiores das lajes
+      ctx.fillStyle = '#443f3a'
+      px(ctx, 1, 1, 14, 1)
+      px(ctx, 1, 9, 7, 1)
+      px(ctx, 9, 9, 6, 1)
+
+      // Juntas limpas
       ctx.fillStyle = theme.floorGroutColor
       px(ctx, 0, 0, 16, 1)
       px(ctx, 0, 8, 16, 1)
       px(ctx, 0, 0, 1, 16)
       px(ctx, 8, 8, 1, 8)
 
+      // Filete dourado sutil em variantes
       if (variant === 1) {
         ctx.fillStyle = theme.floorAccentColor
-        ctx.globalAlpha = 0.35
+        ctx.globalAlpha = 0.28
+        px(ctx, 2, 7, 12, 1)
         px(ctx, 7, 3, 2, 2)
         ctx.globalAlpha = 1
       }
@@ -311,12 +338,23 @@ export function getRoomFloorTile(roomId: RoomId, variant: 0 | 1): HTMLCanvasElem
       break
     }
     case 'classroom_parquet': {
+      // Assoalho de carvalho escolar quente com tábuas bem definidas e veios sutis
       ctx.fillStyle = theme.floorAltColor
-      px(ctx, 0, 0, 8, 4)
-      px(ctx, 8, 4, 8, 4)
-      px(ctx, 0, 8, 8, 4)
-      px(ctx, 8, 12, 8, 4)
+      px(ctx, 0, 1, 8, 3)
+      px(ctx, 8, 5, 8, 3)
+      px(ctx, 0, 9, 8, 3)
+      px(ctx, 8, 13, 8, 3)
 
+      // Veios de madeira clara
+      ctx.fillStyle = theme.floorAccentColor
+      ctx.globalAlpha = 0.45
+      px(ctx, 1, 2, 5, 1)
+      px(ctx, 9, 6, 5, 1)
+      px(ctx, 2, 10, 4, 1)
+      px(ctx, 10, 14, 4, 1)
+      ctx.globalAlpha = 1
+
+      // Frestas escuras entre as tábuas
       ctx.fillStyle = theme.floorGroutColor
       px(ctx, 0, 0, 16, 1)
       px(ctx, 0, 4, 16, 1)
@@ -326,9 +364,9 @@ export function getRoomFloorTile(roomId: RoomId, variant: 0 | 1): HTMLCanvasElem
 
       if (variant === 1) {
         ctx.fillStyle = theme.floorAccentColor
-        ctx.globalAlpha = 0.25
-        px(ctx, 3, 2, 2, 1)
-        px(ctx, 11, 10, 2, 1)
+        ctx.globalAlpha = 0.55
+        px(ctx, 11, 2, 2, 1)
+        px(ctx, 3, 14, 2, 1)
         ctx.globalAlpha = 1
       }
       break
@@ -357,6 +395,7 @@ export function getRoomFloorTile(roomId: RoomId, variant: 0 | 1): HTMLCanvasElem
       break
     }
     case 'dorm_ignisval': {
+      // Tábuas quentes de mogno avermelhado com juntas douradas sutis e nós orgânicos
       ctx.fillStyle = theme.floorAltColor
       px(ctx, 0, 1, 16, 3)
       px(ctx, 0, 9, 16, 3)
@@ -365,67 +404,100 @@ export function getRoomFloorTile(roomId: RoomId, variant: 0 | 1): HTMLCanvasElem
       px(ctx, 0, 4, 16, 1)
       px(ctx, 0, 8, 16, 1)
       px(ctx, 0, 12, 16, 1)
-      if (variant === 1) {
-        ctx.fillStyle = theme.floorAccentColor
-        ctx.globalAlpha = 0.3
-        px(ctx, 6, 2, 2, 1)
-        px(ctx, 11, 10, 2, 1)
-        ctx.globalAlpha = 1
-      }
+      // Juntas verticais desencontradas entre tábuas de mogno
+      px(ctx, variant === 0 ? 5 : 10, 0, 1, 4)
+      px(ctx, variant === 0 ? 12 : 3, 4, 1, 4)
+      px(ctx, variant === 0 ? 7 : 13, 8, 1, 4)
+      px(ctx, variant === 0 ? 2 : 8, 12, 1, 4)
+      // Filetes dourados sutis nas juntas e brilho quente (hue-shifting)
+      ctx.fillStyle = theme.floorAccentColor
+      ctx.globalAlpha = variant === 1 ? 0.26 : 0.14
+      px(ctx, 1, 1, 5, 1)
+      px(ctx, 9, 5, 4, 1)
+      px(ctx, 3, 9, 5, 1)
+      px(ctx, 10, 13, 4, 1)
+      ctx.globalAlpha = 1
       break
     }
     case 'dorm_aethelgard': {
-      ctx.fillStyle = theme.floorAltColor
-      px(ctx, 1, 1, 6, 6)
-      px(ctx, 9, 9, 6, 6)
-      ctx.fillStyle = theme.floorGroutColor
-      px(ctx, 0, 0, 16, 1)
-      px(ctx, 0, 8, 16, 1)
-      px(ctx, 8, 0, 1, 16)
-      if (variant === 1) {
-        ctx.fillStyle = theme.floorAccentColor
-        ctx.globalAlpha = 0.35
-        px(ctx, 3, 3, 1, 1)
-        px(ctx, 12, 12, 1, 1)
-        ctx.globalAlpha = 1
-      }
-      break
-    }
-    case 'dorm_viperion': {
+      // Placas polidas de mármore azul-profundo e alabastro com estrelas e linhas astrológicas
       ctx.fillStyle = theme.floorAltColor
       px(ctx, 1, 1, 14, 6)
-      px(ctx, 1, 9, 14, 6)
-      ctx.fillStyle = theme.floorGroutColor
-      px(ctx, 0, 0, 16, 1)
-      px(ctx, 0, 8, 16, 1)
-      px(ctx, 8, 0, 1, 8)
-      if (variant === 1) {
-        // Reflexo submerso esmeralda
-        ctx.fillStyle = theme.floorAccentColor
-        ctx.globalAlpha = 0.35
-        px(ctx, 2, 4, 3, 1)
-        px(ctx, 10, 12, 3, 1)
-        ctx.globalAlpha = 1
-      }
-      break
-    }
-    case 'dorm_terravale': {
-      ctx.fillStyle = theme.floorAltColor
-      px(ctx, 1, 1, 6, 6)
-      px(ctx, 9, 1, 6, 6)
       px(ctx, 1, 9, 6, 6)
       px(ctx, 9, 9, 6, 6)
       ctx.fillStyle = theme.floorGroutColor
       px(ctx, 0, 0, 16, 1)
       px(ctx, 0, 8, 16, 1)
-      px(ctx, 8, 0, 1, 16)
+      px(ctx, 0, 0, 1, 16)
+      px(ctx, 8, 8, 1, 8)
+      // Reflexo alabastro polido no topo das placas
+      ctx.fillStyle = '#94a3b8'
+      ctx.globalAlpha = 0.24
+      px(ctx, 1, 1, 14, 1)
+      px(ctx, 1, 9, 6, 1)
+      px(ctx, 9, 9, 6, 1)
+      ctx.globalAlpha = 1
+      // Linhas astrológicas em bronze/prata e incrustação estelar
       if (variant === 1) {
+        ctx.fillStyle = '#b45309'
+        ctx.globalAlpha = 0.38
+        px(ctx, 2, 4, 12, 1)
         ctx.fillStyle = theme.floorAccentColor
-        ctx.globalAlpha = 0.32
-        px(ctx, 4, 4, 2, 1)
-        px(ctx, 11, 11, 2, 1)
+        ctx.globalAlpha = 0.55
+        px(ctx, 7, 2, 1, 5)
+        px(ctx, 5, 4, 5, 1)
+        px(ctx, 12, 11, 1, 3)
+        px(ctx, 11, 12, 3, 1)
         ctx.globalAlpha = 1
       }
+      break
+    }
+    case 'dorm_viperion': {
+      // Lajes irregulares de pedra úmida das masmorras com veios esmeralda
+      ctx.fillStyle = theme.floorAltColor
+      px(ctx, 1, 1, 9, 6)
+      px(ctx, 11, 1, 4, 6)
+      px(ctx, 1, 8, 5, 7)
+      px(ctx, 7, 9, 8, 6)
+      ctx.fillStyle = theme.floorGroutColor
+      px(ctx, 0, 0, 16, 1)
+      px(ctx, 0, 7, 10, 1)
+      px(ctx, 6, 8, 10, 1)
+      px(ctx, 10, 0, 1, 8)
+      px(ctx, 6, 7, 1, 9)
+      // Veios esmeralda irregulares e brilho úmido nas frestas
+      ctx.fillStyle = theme.floorAccentColor
+      ctx.globalAlpha = variant === 1 ? 0.4 : 0.18
+      px(ctx, 3, 3, 3, 1)
+      px(ctx, 5, 4, 2, 1)
+      px(ctx, 9, 11, 3, 1)
+      px(ctx, 11, 12, 2, 1)
+      px(ctx, 2, 12, 2, 1)
+      ctx.globalAlpha = 1
+      break
+    }
+    case 'dorm_terravale': {
+      // Assoalho rústico de carvalho mel alternado com ladrilhos de terracota aquecida
+      ctx.fillStyle = theme.floorAltColor
+      px(ctx, 1, 1, 6, 6)
+      px(ctx, 9, 9, 6, 6)
+      // Ladrilhos de terracota quente nos quadrantes opostos
+      ctx.fillStyle = '#5c3621'
+      px(ctx, 9, 1, 6, 6)
+      px(ctx, 1, 9, 6, 6)
+      ctx.fillStyle = theme.floorGroutColor
+      px(ctx, 0, 0, 16, 1)
+      px(ctx, 0, 8, 16, 1)
+      px(ctx, 0, 0, 1, 16)
+      px(ctx, 8, 0, 1, 16)
+      // Veios de madeira mel e brilho âmbar na terracota
+      ctx.fillStyle = theme.floorAccentColor
+      ctx.globalAlpha = variant === 1 ? 0.32 : 0.16
+      px(ctx, 2, 3, 4, 1)
+      px(ctx, 10, 11, 4, 1)
+      px(ctx, 10, 2, 4, 1)
+      px(ctx, 2, 10, 4, 1)
+      ctx.globalAlpha = 1
       break
     }
   }
@@ -566,29 +638,30 @@ export function getAnimatedWaterTile(frameIndex: 0 | 1 | 2): HTMLCanvasElement |
   if (!target) return null
   const { canvas, ctx } = target
 
-  // Base azul-abissal do Lago Negro
-  ctx.fillStyle = '#0b192c'
+  // Camada 1: Azul-abissal profundo do Lago Negro
+  ctx.fillStyle = '#071324'
   ctx.fillRect(0, 0, ROOM_TILE_SIZE, ROOM_TILE_SIZE)
 
-  // Camada intermediária ondulada
+  // Camada 2: Azul-petróleo intermediário ondulado
   const shift = frameIndex * 5
-  ctx.fillStyle = '#132a46'
+  ctx.fillStyle = '#0d223d'
+  px(ctx, 0, 1, 16, 5)
+  px(ctx, (2 + shift) % 16, 7, 10, 4)
+  px(ctx, (9 + shift) % 16, 12, 7, 3)
+
+  // Camada 3: Reflexos ondulados
+  ctx.fillStyle = '#183b63'
   px(ctx, (1 + shift) % 16, 2, 6, 2)
   px(ctx, (8 + shift) % 16, 6, 7, 2)
   px(ctx, (3 + shift) % 16, 11, 6, 2)
   px(ctx, (10 + shift) % 16, 14, 5, 1)
 
-  // Reflexos horizontais sutis
-  ctx.fillStyle = '#1e3a5f'
-  px(ctx, (2 + shift) % 16, 3, 4, 1)
-  px(ctx, (9 + shift) % 16, 7, 4, 1)
-  px(ctx, (4 + shift) % 16, 12, 3, 1)
-
-  // Pequeno brilho prateado/ciano animado
+  // Camada 4: Brilhos nítidos de superfície
   ctx.fillStyle = '#38bdf8'
-  ctx.globalAlpha = 0.25
-  px(ctx, (4 + shift) % 16, 3, 2, 1)
-  px(ctx, (11 + shift) % 16, 12, 2, 1)
+  ctx.globalAlpha = 0.3
+  px(ctx, (3 + shift) % 16, 2, 3, 1)
+  px(ctx, (10 + shift) % 16, 6, 2, 1)
+  px(ctx, (5 + shift) % 16, 11, 3, 1)
   ctx.globalAlpha = 1
 
   tileCache.set(key, canvas)
